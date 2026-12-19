@@ -49,3 +49,8 @@ export function getFieldErrors(error: unknown): Record<string, string> {
   }
   return {};
 }
+
+export function isConflictError(error: unknown): boolean {
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+  return status === 409 || (axios.isAxiosError(error) && error.response?.status === 409);
+}

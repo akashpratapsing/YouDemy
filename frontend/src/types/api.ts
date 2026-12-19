@@ -76,11 +76,42 @@ export interface PagedResponse<T> {
   totalPages: number;
 }
 
-export interface Note {
-  content: string;
-  version: number;
-  updatedAt: string | null;
+export type NoteSourceType = 'STANDALONE' | 'VIDEO';
+
+export interface NoteSource {
+  type: NoteSourceType;
+  playlistId: string | null;
+  videoId: string | null;
+  playlistTitle: string | null;
+  videoTitle: string | null;
+  detached: boolean;
 }
+
+export interface Note {
+  /** Null only for the empty placeholder returned by the legacy video-note endpoint. */
+  id: string | null;
+  title: string;
+  content: string;
+  contentFormat: 'JSON' | 'HTML';
+  version: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+  source: NoteSource;
+}
+
+export interface NoteSummary {
+  id: string;
+  title: string;
+  preview: string;
+  contentFormat: 'JSON' | 'HTML';
+  version: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+  source: NoteSource;
+}
+
+export type NoteFilter = 'all' | 'standalone' | 'video' | 'recent';
+export type NoteSort = 'updated_desc' | 'updated_asc' | 'created_desc' | 'created_asc' | 'title_asc';
 
 export interface DashboardStats {
   totalPlaylists: number;

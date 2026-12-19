@@ -1,11 +1,65 @@
 package com.youdemy.notes.repository;
 
 import com.youdemy.notes.entity.NoteEntity;
+import com.youdemy.notes.entity.NoteSourceType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface NoteRepository extends JpaRepository<NoteEntity, UUID> {
+
+    Optional<NoteEntity> findByIdAndUserId(UUID id, UUID userId);
+
     Optional<NoteEntity> findByUserIdAndVideoId(UUID userId, UUID videoId);
+
+    @Query("""
+            select n from NoteEntity n
+            left join fetch n.video v
+            left join fetch v.playlist p
+            left join fetch n.sourcePlaylist sp
+            where n.id = :id and n.user.id = :userId
+            """)
+    Optional<NoteEntity> findDetailByIdAndUserId(@Param("id") UUID id, @Param("userId") UUID userId);
+
+    @Query("""
+            select n from NoteEntity n
+            left join fetch n.video v
+            left join fetch v.playlist p
+            left join fetch n.sourcePlaylist sp
+            where n.user.id = :userId and n.video.id = :videoId
+            """)
+    Optional<NoteEntity> findDetailByUserIdAndVideoId(@Param("userId") UUID userId, @Param("videoId") UUID videoId);
+
+    @Query("""
+            select n from NoteEntity n
+            left join n.video v
+            left join v.playlist p
+            where n.user.id = :userId
+              and (:sourceType is null or n.sourceType = :sourceType)
+              and (
+                :q is null or :q = '' or
+                lower(n.title) like lower(concat('%', :q, '%')) or
+                lower(n.content) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourceVideoTitle, '')) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourcePlaylistTitle, '')) like lower(concat('%', :q, '%'))
+              )
+            """)
+    Page<NoteEntity> search(@Param("userId") UUID userId,
+                            @Param("sourceType") NoteSourceType sourceType,
+                            @Param("q") String q,
+                            Pageable pageable);
+
+    @Query("""
+            select n from NoteEntity n
+            left join n.video v
+            where n.user.id = :userId and v.playlist.id = :playlistId
+            """)
+    List<NoteEntity> findByUserIdAndPlaylistId(@Param("userId") UUID userId, @Param("playlistId") UUID playlistId);
 }

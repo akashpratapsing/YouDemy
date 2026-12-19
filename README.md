@@ -22,6 +22,13 @@ The project is a production-oriented monorepo:
 - Manual "Sync with YouTube" to refresh a playlist
 - Private, versioned rich-text notes with optimistic stale-write protection and debounced autosave
 
+### Independent notes
+- Dedicated `/notes` dashboard with All, Standalone, Video, and Recently Updated filters, search, sorting, and pagination
+- Standalone notes and existing video notes live in one place; removing a playlist or video never deletes a note
+- Structured TipTap/ProseMirror JSON editor with legacy HTML support, debounced autosave, and saved/saving/error/retry/conflict states
+- Source snapshots and a detach action preserve context after the original playlist or video disappears
+- Strict per-user ownership checks and optimistic versioning isolate notes between accounts
+
 ### UI/UX
 - Responsive premium dashboard with light/dark themes
 - Two-panel learning page: searchable video list + player + notes
@@ -96,7 +103,7 @@ When you run the backend locally from `backend/`, Spring Boot automatically impo
 docker compose up -d postgres
 ```
 
-Flyway applies `backend/src/main/resources/db/migration/V1__initial_schema.sql` automatically on backend startup.
+Flyway applies `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_progress.sql`, and `V3__independent_notes.sql` automatically on backend startup. V3 backfills existing video notes as `VIDEO` notes and preserves their content.
 
 **No PostgreSQL installed?** Use the file-backed H2 local profile instead. No Docker or database setup is required:
 
@@ -180,7 +187,7 @@ Errors use a matching envelope with `code`, `message`, optional `fieldErrors`, `
 | POST | `/api/playlists/import` | Import a YouTube playlist URL |
 | GET | `/api/user/playlists` | Current user's playlists |
 | GET | `/api/playlists/{id}` | Playlist summary |
-| DELETE | `/api/playlists/{id}/remove` | Remove from library (progress/notes retained) |
+| DELETE | `/api/playlists/{id}/remove` | Remove from library (progress retained; notes detached, never deleted) |
 | PUT | `/api/playlists/{id}/last-watched` | Set resume point |
 | POST | `/api/playlists/{id}/resync` | Refresh from YouTube |
 | GET | `/api/playlists/{id}/videos` | Paginated videos with completion state |
@@ -188,7 +195,14 @@ Errors use a matching envelope with `code`, `message`, optional `fieldErrors`, `
 | POST | `/api/videos/{id}/complete` | Mark complete (idempotent) |
 | POST | `/api/videos/{id}/uncomplete` | Mark incomplete (idempotent) |
 | GET | `/api/videos/{id}/notes` | Get private note |
-| PUT | `/api/videos/{id}/notes` | Upsert note with optional `version` |
+| PUT | `/api/videos/{id}/notes` | Upsert note with optional `version` (legacy-compatible) |
+| POST | `/api/notes` | Create a standalone note |
+| GET | `/api/notes` | List notes with `filter`, `q`, `sort`, `page`, `size` |
+| GET | `/api/notes/search` | Search notes by title/content |
+| GET | `/api/notes/{id}` | Get note detail and source metadata |
+| PUT | `/api/notes/{id}` | Update title/content with optional `version` |
+| DELETE | `/api/notes/{id}` | Delete a note |
+| PATCH | `/api/notes/{id}/source` | Detach a note from its playlist/video source |
 | GET | `/api/user/dashboard` | Stats, continue-learning, recent activity |
 | GET | `/api/user/recently-watched` | Recently accessed playlists |
 | GET | `/api/user/completed-videos` | Completed video activity |
@@ -235,7 +249,7 @@ cd backend
 - `PostgresMigrationTest` uses Testcontainers and automatically skips when Docker is unavailable
 - YouTube API calls are mocked; no quota is consumed by the test suite
 
-Current result: **17 tests run, 0 failures, 0 errors, 1 skipped** (skipped test requires Docker).
+Current result: **28 tests run, 0 failures, 0 errors, 1 skipped** (skipped test requires Docker).
 
 ### Frontend
 
@@ -246,9 +260,9 @@ npm run typecheck
 npm run build
 ```
 
-Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, notes autosave and failure handling, plus loading/error states.
+Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, and the notes dashboard/editor (filters, search, create, title autosave, detach, delete), plus loading/error states.
 
-Current result: **17 tests passed**, TypeScript production build succeeds.
+Current result: **23 tests passed**, TypeScript check and production build succeed.
 
 ---
 
@@ -268,7 +282,7 @@ Current result: **17 tests passed**, TypeScript production build succeeds.
 │       │   ├── config/       security, JWT, CORS
 │       │   ├── common/       envelope, errors, exceptions
 │       │   ├── dashboard/    stats and activity
-│       │   ├── notes/        versioned note upsert
+│       │   ├── notes/        independent notes, versioning, source detach
 │       │   ├── playlist/     import, query, access checks
 │       │   ├── progress/     completion aggregation
 │       │   ├── user/         user directory
@@ -277,7 +291,10 @@ Current result: **17 tests passed**, TypeScript production build succeeds.
 │       └── resources/
 │           ├── application.yml
 │           ├── application-local.yml
-│           └── db/migration/V1__initial_schema.sql
+│           └── db/migration/
+│               ├── V1__initial_schema.sql
+│               ├── V2__add_created_at_to_user_video_progress.sql
+│               └── V3__independent_notes.sql
 ├── frontend/
 │   ├── Dockerfile
 │   ├── nginx.conf
@@ -286,11 +303,12 @@ Current result: **17 tests passed**, TypeScript production build succeeds.
 │       ├── auth/             AuthProvider
 │       ├── components/       UI, layout, playlists, notes, video
 │       ├── hooks/            TanStack Query hooks
-│       ├── pages/            dashboard, library, learning, settings, auth
+│       ├── pages/            dashboard, library, learning, notes, note editor, settings, auth
 │       ├── test/             test setup and helpers
 │       └── types/            shared API types
 ├── docker-compose.yml
 ├── .env.example
+├── DEPLOYMENT.md
 ├── PROGRESS.md
 └── README.md
 ```
@@ -299,16 +317,16 @@ Current result: **17 tests passed**, TypeScript production build succeeds.
 
 ## Data model
 
-The initial Flyway migration creates:
+Flyway migrations `V1`–`V3` create and evolve:
 
 - `users` — credentials and account metadata
 - `playlists` — shared YouTube playlist metadata
 - `videos` — ordered videos belonging to a playlist
 - `user_playlists` — per-user library association, last access, last watched video
 - `user_video_progress` — per-user completion state
-- `notes` — per-user note content with a `@Version` column for optimistic locking
+- `notes` — per-user notes with structured JSON or legacy HTML content, a `@Version` column for optimistic locking, optional `video_id` / `source_playlist_id`, `source_type`, title, content format, and source snapshot fields
 
-Indexes cover user lookups, playlist/video ownership, and progress aggregation.
+Indexes cover user lookups, playlist/video ownership, progress aggregation, note listing by user/update time, and note source type. `video_id` and `source_playlist_id` use `ON DELETE SET NULL`, so deleting a source never deletes a note.
 
 ---
 
@@ -317,7 +335,23 @@ Indexes cover user lookups, playlist/video ownership, and progress aggregation.
 - **Shared playlist rows:** multiple users importing the same YouTube playlist reuse one `playlists` row and one set of `videos`; only the `user_playlists` association is per-user.
 - **Import locking:** a per-playlist `ReentrantLock` surrounds a `TransactionTemplate`, so two concurrent imports cannot create duplicate metadata.
 - **Optimistic notes:** the backend rejects stale `version` values with HTTP 409, and the frontend sequences autosaves so an older response cannot overwrite a newer one.
+- **Independent notes:** notes own their lifecycle. `video_id` and `source_playlist_id` are nullable with `ON DELETE SET NULL`, and V3 backfills legacy video notes with snapshot titles so the centralized Notes UI remains useful after sources are removed.
 - **Ownership first:** access checks run before returning playlist, video, progress, or note data; another user's resources return 404 rather than leaking existence.
+
+---
+
+## Deployment (Render)
+
+See `DEPLOYMENT.md` for the full step-by-step guide. Key settings:
+
+| Service | Root Directory | Dockerfile Path | Notes |
+| --- | --- | --- | --- |
+| Backend | `backend` | `Dockerfile` | Fixes the `/pom.xml` and `/src` not found errors caused by building from the repo root. Health check: `/actuator/health`. |
+| Frontend | `frontend` | `Dockerfile` | Pass `VITE_API_BASE_URL` as a build argument pointing at the deployed backend `/api`. |
+
+Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On first backend start, Flyway applies V1–V3; startup logs should report `now at version v3`.
+
+Verified on 2026-12-20: migrations V1–V3 are applied to the Layerbase database, and all 7 existing video notes were backfilled as `VIDEO` notes with source snapshots.
 
 ---
 
@@ -327,7 +361,7 @@ Indexes cover user lookups, playlist/video ownership, and progress aggregation.
 | --- | --- |
 | `YOUTUBE_API_ERROR` on import | Set a valid `YOUTUBE_API_KEY` and enable YouTube Data API v3 in Google Cloud. |
 | Backend cannot connect to DB | Make sure Postgres is running and `DATABASE_*` values match `.env`, or run the local H2 profile with `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`. |
-| Flyway checksum error | Do not edit applied migrations; add a new `V2__...sql` migration. |
+| Flyway checksum error | Do not edit applied migrations; add a new `V4__...sql` migration. |
 | Frontend API 404 on direct route refresh | Nginx `try_files` fallback to `index.html` is configured in `frontend/nginx.conf`. |
 | Docker healthcheck fails | Confirm the backend is listening on 8080 and Postgres/backend containers are healthy via `docker compose ps`. |
 | Testcontainers migration test skipped | Docker daemon is not running; the rest of the suite still runs. |

@@ -1,7 +1,22 @@
 package com.youdemy.notes.dto;
 
-import java.time.Instant;
+import com.youdemy.notes.entity.NoteSourceType;
 
-public record NoteDto(String content, long version, Instant updatedAt) {
-    public static final NoteDto EMPTY = new NoteDto("", 0, null);
+import java.time.Instant;
+import java.util.UUID;
+
+public record NoteDto(
+        UUID id,
+        String title,
+        String content,
+        String contentFormat,
+        long version,
+        Instant createdAt,
+        Instant updatedAt,
+        NoteSourceDto source
+) {
+    public static NoteDto emptyVideo(UUID videoId) {
+        return new NoteDto(null, "", "", "JSON", 0, null, null,
+                new NoteSourceDto(NoteSourceType.VIDEO, null, videoId, null, null, false));
+    }
 }

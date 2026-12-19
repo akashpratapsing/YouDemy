@@ -2,6 +2,7 @@ package com.youdemy.playlist.service;
 
 import com.youdemy.common.PagedResponse;
 import com.youdemy.common.exception.BadRequestException;
+import com.youdemy.notes.service.NoteService;
 import com.youdemy.playlist.dto.LastWatchedRequest;
 import com.youdemy.playlist.dto.PlaylistSummaryDto;
 import com.youdemy.playlist.entity.UserPlaylistEntity;
@@ -40,6 +41,7 @@ public class PlaylistService {
     private final VideoRepository videoRepository;
     private final UserVideoProgressRepository progressRepository;
     private final YouTubeService youTubeService;
+    private final NoteService noteService;
 
     public List<PlaylistSummaryDto> listPlaylists(UUID userId) {
         return queryService.listForUser(userId);
@@ -71,6 +73,8 @@ public class PlaylistService {
     @Transactional
     public void removePlaylist(UUID userId, UUID playlistId) {
         UserPlaylistEntity association = accessService.requireOwnedPlaylist(userId, playlistId);
+        // Keep notes, but remove the user's live source association. Historical titles remain.
+        noteService.detachNotesForPlaylist(userId, playlistId);
         userPlaylistRepository.delete(association);
     }
 

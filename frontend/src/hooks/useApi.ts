@@ -7,6 +7,9 @@ import type {
   ImportPlaylistResponse,
   LearningActivity,
   Note,
+  NoteFilter,
+  NoteSort,
+  NoteSummary,
   PagedResponse,
   PlaylistSummary,
   Progress,
@@ -18,7 +21,11 @@ export const queryKeys = {
   playlist: (id?: string) => ['playlist', id] as const,
   videos: (id: string, page: number, size: number) => ['videos', id, page, size] as const,
   progress: (id?: string) => ['progress', id] as const,
-  note: (id?: string) => ['note', id] as const,
+  /** Legacy video-note cache (the learning page loads by video, not by note id). */
+  note: (videoId?: string) => ['videoNote', videoId] as const,
+  notes: (filter: NoteFilter | string, q: string, sort: NoteSort | string, page: number, size: number) =>
+    ['notes', filter, q, sort, page, size] as const,
+  noteDetail: (id?: string) => ['noteDetail', id] as const,
   dashboard: ['dashboard'] as const,
   recentlyWatched: ['recentlyWatched'] as const,
   completedVideos: ['completedVideos'] as const,
@@ -102,6 +109,100 @@ export function useNote(videoId?: string) {
     queryKey: queryKeys.note(videoId),
     enabled: Boolean(videoId),
     queryFn: async () => unwrap(await api.get<ApiEnvelope<Note>>(`/videos/${videoId}/notes`)),
+  });
+}
+
+interface NotesQuery {
+  filter?: NoteFilter | string;
+  q?: string;
+  sort?: NoteSort | string;
+  page?: number;
+  size?: number;
+}
+
+function useInvalidateNoteLists() {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: ['notes'] });
+  };
+}
+
+function useInvalidateNotes() {
+  const queryClient = useQueryClient();
+  const invalidateLists = useInvalidateNoteLists();
+  return () => {
+    invalidateLists();
+    void queryClient.invalidateQueries({ queryKey: ['noteDetail'] });
+    void queryClient.invalidateQueries({ queryKey: ['videoNote'] });
+  };
+}
+
+export function useNotes({ filter = 'all', q = '', sort = 'updated_desc', page = 0, size = 50 }: NotesQuery = {}) {
+  return useQuery({
+    queryKey: queryKeys.notes(filter, q, sort, page, size),
+    queryFn: async () =>
+      unwrap(await api.get<ApiEnvelope<PagedResponse<NoteSummary>>>('/notes', {
+        params: { filter, q, sort, page, size },
+      })),
+  });
+}
+
+export function useNoteDetail(noteId?: string) {
+  return useQuery({
+    queryKey: queryKeys.noteDetail(noteId),
+    enabled: Boolean(noteId),
+    queryFn: async () => unwrap(await api.get<ApiEnvelope<Note>>(`/notes/${noteId}`)),
+  });
+}
+
+export function useCreateNote() {
+  const invalidate = useInvalidateNotes();
+  return useMutation({
+    mutationFn: async (request: { title: string; content: string; sourceType: 'STANDALONE' | 'VIDEO'; videoId?: string }) =>
+      unwrap(await api.post<ApiEnvelope<Note>>('/notes', request)),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateNote() {
+  const queryClient = useQueryClient();
+  const invalidateLists = useInvalidateNoteLists();
+  return useMutation({
+    mutationFn: async ({ noteId, title, content, version }: {
+      noteId: string;
+      title: string;
+      content: string;
+      version: number;
+    }) => unwrap(await api.put<ApiEnvelope<Note>>(`/notes/${noteId}`, { title, content, version })),
+    onSuccess: (note) => {
+      // Set the detail cache directly: refetching here could overwrite the version we just saved.
+      queryClient.setQueryData(queryKeys.noteDetail(note.id ?? undefined), note);
+      invalidateLists();
+      void queryClient.invalidateQueries({ queryKey: ['videoNote'] });
+    },
+  });
+}
+
+export function useDeleteNote() {
+  const invalidate = useInvalidateNotes();
+  return useMutation({
+    mutationFn: async (noteId: string) => {
+      await api.delete(`/notes/${noteId}`);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useDetachNote() {
+  const queryClient = useQueryClient();
+  const invalidateLists = useInvalidateNoteLists();
+  return useMutation({
+    mutationFn: async (noteId: string) => unwrap(await api.patch<ApiEnvelope<Note>>(`/notes/${noteId}/source`)),
+    onSuccess: (note) => {
+      queryClient.setQueryData(queryKeys.noteDetail(note.id ?? undefined), note);
+      invalidateLists();
+      void queryClient.invalidateQueries({ queryKey: ['videoNote'] });
+    },
   });
 }
 
@@ -194,12 +295,21 @@ export function useUpdateLastWatched() {
 
 export function useSaveNote() {
   const queryClient = useQueryClient();
+  const invalidateLists = useInvalidateNoteLists();
   return useMutation({
-    mutationFn: async ({ videoId, content, version }: { videoId: string; content: string; version: number }) => {
-      return unwrap(await api.put<ApiEnvelope<Note>>(`/videos/${videoId}/notes`, { content, version }));
+    mutationFn: async ({ videoId, title, content, version }: {
+      videoId: string;
+      title?: string;
+      content: string;
+      version: number;
+    }) => {
+      const body: Record<string, unknown> = { content, version };
+      if (title !== undefined) body.title = title;
+      return unwrap(await api.put<ApiEnvelope<Note>>(`/videos/${videoId}/notes`, body));
     },
     onSuccess: (note, variables) => {
       queryClient.setQueryData(queryKeys.note(variables.videoId), note);
+      invalidateLists();
     },
   });
 }

@@ -3,6 +3,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock3,
+  FileText,
   LayoutDashboard,
   Library,
   Settings,
@@ -15,6 +16,7 @@ import { cn } from '@/lib/utils';
 const navigation = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/playlists', label: 'My Playlists', icon: Library, end: false },
+  { to: '/notes', label: 'Notes', icon: FileText, end: false },
   { to: '/recently-watched', label: 'Recently Watched', icon: Clock3, end: false },
   { to: '/completed', label: 'Completed', icon: CheckCircle2, end: false },
   { to: '/settings', label: 'Settings', icon: Settings, end: false },
