@@ -16,6 +16,7 @@ import com.youdemy.notes.entity.NoteEntity;
 import com.youdemy.notes.entity.NoteSourceType;
 import com.youdemy.notes.repository.NoteRepository;
 import com.youdemy.playlist.entity.PlaylistEntity;
+import com.youdemy.playlist.repository.UserPlaylistRepository;
 import com.youdemy.playlist.service.PlaylistAccessService;
 import com.youdemy.user.repository.UserRepository;
 import com.youdemy.video.entity.VideoEntity;
@@ -43,6 +44,7 @@ public class NoteService {
 
     private final NoteRepository noteRepository;
     private final PlaylistAccessService accessService;
+    private final UserPlaylistRepository userPlaylistRepository;
     private final UserRepository userRepository;
     private final VideoRepository videoRepository;
     private final ObjectMapper objectMapper;
@@ -58,6 +60,7 @@ public class NoteService {
         NoteSourceType type = switch (filter == null ? "all" : filter.toLowerCase(Locale.ROOT)) {
             case "all", "recent", "" -> null;
             case "standalone" -> NoteSourceType.STANDALONE;
+            case "playlist" -> NoteSourceType.PLAYLIST;
             case "video" -> NoteSourceType.VIDEO;
             default -> throw new BadRequestException("Invalid notes filter.");
         };
@@ -73,6 +76,23 @@ public class NoteService {
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), s);
         String query = q == null ? "" : q.trim();
         return noteRepository.search(userId, type, query, pageable).map(this::toSummary);
+    }
+
+    /** Playlist-scoped list: includes playlist notes and video notes from that playlist. */
+    public Page<NoteSummaryDto> listPlaylistNotes(UUID userId, UUID playlistId, String q, String sort, int page, int size) {
+        accessService.requireOwnedPlaylist(userId, playlistId);
+        String sortKey = sort == null ? "updated_desc" : sort;
+        Sort s = switch (sortKey) {
+            case "updated_asc" -> Sort.by(Sort.Direction.ASC, "updatedAt");
+            case "created_desc" -> Sort.by(Sort.Direction.DESC, "createdAt");
+            case "created_asc" -> Sort.by(Sort.Direction.ASC, "createdAt");
+            case "title_asc" -> Sort.by(Sort.Direction.ASC, "title").and(Sort.by(Sort.Direction.DESC, "updatedAt"));
+            case "updated_desc", "recent" -> Sort.by(Sort.Direction.DESC, "updatedAt");
+            default -> Sort.by(Sort.Direction.DESC, "updatedAt");
+        };
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), s);
+        String query = q == null ? "" : q.trim();
+        return noteRepository.searchPlaylistNotes(userId, playlistId, query, pageable).map(this::toSummary);
     }
 
     public NoteDto getNote(UUID userId, UUID noteId) {
@@ -97,6 +117,12 @@ public class NoteService {
             noteRepository.findByUserIdAndVideoId(userId, video.getId()).ifPresent(existing -> {
                 throw new ConflictException("A note for this video already exists.");
             });
+        } else if (sourceType == NoteSourceType.PLAYLIST) {
+            if (request.playlistId() == null) {
+                throw new BadRequestException("playlistId is required for playlist notes.");
+            }
+            PlaylistEntity playlist = accessService.requireOwnedPlaylist(userId, request.playlistId()).getPlaylist();
+            applyPlaylistSource(note, playlist);
         } else {
             note.setSourceType(NoteSourceType.STANDALONE);
         }
@@ -203,6 +229,38 @@ public class NoteService {
         return notes.size();
     }
 
+    /** Called when a video disappears: keep the note and promote it to a playlist note when possible. */
+    @Transactional
+    public int detachNotesForVideo(UUID userId, UUID videoId) {
+        List<NoteEntity> notes = noteRepository.findAllByUserIdAndVideoId(userId, videoId);
+        for (NoteEntity note : notes) {
+            VideoEntity video = note.getVideo();
+            if (note.getSourceVideoTitle() == null && video != null) {
+                note.setSourceVideoTitle(video.getTitle());
+            }
+            PlaylistEntity playlist = note.getSourcePlaylist();
+            if (playlist == null && video != null) {
+                playlist = video.getPlaylist();
+            }
+            boolean playlistStillOwned = playlist != null
+                    && userPlaylistRepository.existsByUserIdAndPlaylistId(userId, playlist.getId());
+            if (playlistStillOwned) {
+                note.setSourcePlaylist(playlist);
+                if (note.getSourcePlaylistTitle() == null) {
+                    note.setSourcePlaylistTitle(playlist.getTitle());
+                }
+                note.setVideo(null);
+                note.setSourceType(NoteSourceType.PLAYLIST);
+            } else {
+                detach(note);
+            }
+        }
+        if (!notes.isEmpty()) {
+            noteRepository.saveAll(notes);
+        }
+        return notes.size();
+    }
+
     private void detach(NoteEntity note) {
         if (note.getSourceType() == NoteSourceType.VIDEO) {
             // Keep snapshots as historical metadata.
@@ -224,6 +282,14 @@ public class NoteService {
         note.setVideo(video);
         note.setSourcePlaylist(playlist);
         note.setSourceVideoTitle(video.getTitle());
+        note.setSourcePlaylistTitle(playlist != null ? playlist.getTitle() : null);
+    }
+
+    private void applyPlaylistSource(NoteEntity note, PlaylistEntity playlist) {
+        note.setSourceType(NoteSourceType.PLAYLIST);
+        note.setVideo(null);
+        note.setSourcePlaylist(playlist);
+        note.setSourceVideoTitle(null);
         note.setSourcePlaylistTitle(playlist != null ? playlist.getTitle() : null);
     }
 
@@ -293,6 +359,9 @@ public class NoteService {
         if (note.getSourceType() == NoteSourceType.VIDEO && note.getSourceVideoTitle() != null) {
             return normalizeTitle(note.getSourceVideoTitle());
         }
+        if (note.getSourceType() == NoteSourceType.PLAYLIST && note.getSourcePlaylistTitle() != null) {
+            return normalizeTitle(note.getSourcePlaylistTitle());
+        }
         return "Untitled note";
     }
 
@@ -331,19 +400,37 @@ public class NoteService {
     private NoteSourceDto toSource(NoteEntity note) {
         UUID videoId = note.getVideo() != null ? note.getVideo().getId() : null;
         UUID playlistId = null;
-        if (note.getVideo() != null && note.getVideo().getPlaylist() != null) {
-            playlistId = note.getVideo().getPlaylist().getId();
+        String playlistTitle = note.getSourcePlaylistTitle();
+        String videoTitle = note.getSourceVideoTitle();
+        if (note.getVideo() != null) {
+            if (note.getVideo().getPlaylist() != null) {
+                playlistId = note.getVideo().getPlaylist().getId();
+                if (playlistTitle == null) {
+                    playlistTitle = note.getVideo().getPlaylist().getTitle();
+                }
+            }
+            if (videoTitle == null) {
+                videoTitle = note.getVideo().getTitle();
+            }
         } else if (note.getSourcePlaylist() != null) {
             playlistId = note.getSourcePlaylist().getId();
+            if (playlistTitle == null) {
+                playlistTitle = note.getSourcePlaylist().getTitle();
+            }
         }
-        boolean detached = note.getSourceType() == NoteSourceType.STANDALONE
-                && (note.getSourceVideoTitle() != null || note.getSourcePlaylistTitle() != null);
+        NoteSourceType effectiveType = note.getSourceType();
+        if (effectiveType == NoteSourceType.VIDEO && videoId == null && playlistId != null) {
+            // A video row can disappear without the note being rewritten; expose it as a playlist note.
+            effectiveType = NoteSourceType.PLAYLIST;
+        }
+        boolean detached = effectiveType == NoteSourceType.STANDALONE
+                && (videoTitle != null || playlistTitle != null);
         return new NoteSourceDto(
-                note.getSourceType(),
+                effectiveType,
                 playlistId,
                 videoId,
-                note.getSourcePlaylistTitle(),
-                note.getSourceVideoTitle(),
+                playlistTitle,
+                videoTitle,
                 detached
         );
     }

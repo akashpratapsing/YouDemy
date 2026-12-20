@@ -16,6 +16,8 @@ public record CreateNoteRequest(
         @NotNull(message = "Source type is required.")
         NoteSourceType sourceType,
 
-        UUID videoId
+        UUID videoId,
+
+        UUID playlistId
 ) {
 }

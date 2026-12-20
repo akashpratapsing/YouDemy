@@ -21,6 +21,7 @@ const EMPTY_DOC = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }]
 const filters: { value: NoteFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'standalone', label: 'Standalone' },
+  { value: 'playlist', label: 'Playlist' },
   { value: 'video', label: 'Video' },
   { value: 'recent', label: 'Recently Updated' },
 ];
@@ -77,7 +78,7 @@ export function NotesPage() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Notes</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Your ideas, snippets, and video notes — all in one place.
+            Your ideas, snippets, playlist notes, and video notes — all in one place.
           </p>
         </div>
         <Button onClick={() => void startCreating()} disabled={isCreating}>
@@ -151,7 +152,7 @@ export function NotesPage() {
                   <CardContent className="flex h-full flex-col gap-3 p-5">
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="line-clamp-1 font-semibold">{note.title || 'Untitled note'}</h3>
-                      <Badge variant={note.source.type === 'VIDEO' && !note.source.detached ? 'default' : 'secondary'}>
+                      <Badge variant={note.source.type !== 'STANDALONE' && !note.source.detached ? 'default' : 'secondary'}>
                         {sourceLabel(note.source)}
                       </Badge>
                     </div>
@@ -159,9 +160,8 @@ export function NotesPage() {
                       {note.preview || 'No content yet.'}
                     </p>
                     <div className="mt-auto space-y-0.5 text-xs text-muted-foreground">
-                      {note.source.type === 'VIDEO' && note.source.videoTitle && (
-                        <p className="truncate">Video: {note.source.videoTitle}</p>
-                      )}
+                      {note.source.videoTitle && <p className="truncate">Video: {note.source.videoTitle}</p>}
+                      {note.source.playlistTitle && <p className="truncate">Playlist: {note.source.playlistTitle}</p>}
                       <p>Updated {formatRelative(note.updatedAt).toLowerCase()}</p>
                     </div>
                   </CardContent>

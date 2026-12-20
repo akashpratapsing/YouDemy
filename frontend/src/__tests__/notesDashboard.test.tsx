@@ -15,6 +15,29 @@ const sourceVideo = {
   detached: false,
 };
 
+const sourcePlaylist = {
+  type: 'PLAYLIST',
+  playlistId: 'playlist-1',
+  videoId: null,
+  playlistTitle: 'Java Complete Course',
+  videoTitle: null,
+  detached: false,
+};
+
+const playlistNoteDetail = {
+  id: 'note-3',
+  title: 'Course outline',
+  content: JSON.stringify({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Week one' }] }],
+  }),
+  contentFormat: 'JSON',
+  version: 2,
+  createdAt: '2026-11-03T10:00:00.000Z',
+  updatedAt: '2026-11-19T10:00:00.000Z',
+  source: sourcePlaylist,
+};
+
 const noteDetail = {
   id: 'note-1',
   title: 'Java basics',
@@ -58,10 +81,20 @@ const notesPage = {
         detached: false,
       },
     },
+    {
+      id: 'note-3',
+      title: 'Course outline',
+      preview: 'Week one topics',
+      contentFormat: 'JSON',
+      version: 2,
+      createdAt: '2026-11-03T10:00:00.000Z',
+      updatedAt: '2026-11-19T10:00:00.000Z',
+      source: sourcePlaylist,
+    },
   ],
   page: 0,
   size: 12,
-  totalElements: 2,
+  totalElements: 3,
   totalPages: 1,
 };
 
@@ -69,6 +102,7 @@ function mockGet() {
   return vi.spyOn(api, 'get').mockImplementation(((url: string) => {
     if (url === '/notes') return Promise.resolve({ data: envelope(notesPage) } as never);
     if (url === '/notes/note-1') return Promise.resolve({ data: envelope(noteDetail) } as never);
+    if (url === '/notes/note-3') return Promise.resolve({ data: envelope(playlistNoteDetail) } as never);
     return Promise.reject(new Error(`Unexpected GET ${url}`));
   }) as never);
 }
@@ -86,6 +120,8 @@ describe('notes dashboard', () => {
     expect(await screen.findByText('Java basics')).toBeInTheDocument();
     expect(screen.getByText('Standalone idea')).toBeInTheDocument();
     expect(screen.getByText('Video note')).toBeInTheDocument();
+    expect(screen.getByText('Playlist note')).toBeInTheDocument();
+    expect(screen.getByText('Playlist: Java Complete Course')).toBeInTheDocument();
     expect(screen.getAllByText('Standalone').length).toBeGreaterThan(0);
 
     await userEventSetup.click(screen.getByRole('tab', { name: 'Standalone' }));
@@ -93,6 +129,13 @@ describe('notes dashboard', () => {
       const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes');
       const params = call?.[1]?.params as Record<string, unknown> | undefined;
       expect(params?.filter).toBe('standalone');
+    });
+
+    await userEventSetup.click(screen.getByRole('tab', { name: 'Playlist' }));
+    await waitFor(() => {
+      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes');
+      const params = call?.[1]?.params as Record<string, unknown> | undefined;
+      expect(params?.filter).toBe('playlist');
     });
   });
 
@@ -168,6 +211,25 @@ describe('note editor page', () => {
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/notes/note-1/source'));
     expect(await screen.findByText('Detached video note')).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith('/notes/note-1');
+  });
+
+  it('opens a playlist note from the global editor and detaches its source', async () => {
+    const get = mockGet();
+    const patch = vi.spyOn(api, 'patch').mockResolvedValue({
+      data: envelope({ ...playlistNoteDetail, source: { ...sourcePlaylist, detached: true } }),
+    } as never);
+
+    renderRoute(<NoteEditorPage />, { route: '/notes/note-3', path: '/notes/:noteId' });
+    const userEventSetup = userEvent.setup();
+
+    expect(await screen.findByDisplayValue('Course outline')).toBeInTheDocument();
+    expect(screen.getByText('Playlist note')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /open playlist/i })).toHaveAttribute('href', '/playlists/playlist-1');
+
+    await userEventSetup.click(screen.getByRole('button', { name: /detach/i }));
+
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/notes/note-3/source'));
+    expect(get).toHaveBeenCalledWith('/notes/note-3');
   });
 
   it('deletes a note and returns to the notes dashboard', async () => {

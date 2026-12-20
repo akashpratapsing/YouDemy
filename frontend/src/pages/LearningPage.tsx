@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { NotesEditor } from '@/components/notes/NotesEditor';
+import { PlaylistNotesSection } from '@/components/notes/PlaylistNotesSection';
 import { YouTubePlayer, type YouTubePlayerHandle } from '@/components/video/YouTubePlayer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -333,6 +334,8 @@ export function LearningPage() {
               </CardContent>
             )}
           </Card>
+
+          <PlaylistNotesSection playlistId={playlistId} />
         </div>
       </div>
     </div>

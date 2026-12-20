@@ -51,5 +51,6 @@ export function isBlankNoteContent(content: string | null | undefined, format: N
 
 export function sourceLabel(source: Note['source']): string {
   if (source.type === 'VIDEO') return source.detached ? 'Detached video note' : 'Video note';
+  if (source.type === 'PLAYLIST') return 'Playlist note';
   return source.detached ? 'Detached note' : 'Standalone';
 }

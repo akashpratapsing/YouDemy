@@ -57,9 +57,36 @@ public interface NoteRepository extends JpaRepository<NoteEntity, UUID> {
                             Pageable pageable);
 
     @Query("""
-            select n from NoteEntity n
+            select distinct n from NoteEntity n
             left join n.video v
-            where n.user.id = :userId and v.playlist.id = :playlistId
+            left join n.sourcePlaylist sp
+            where n.user.id = :userId
+              and (v.playlist.id = :playlistId or sp.id = :playlistId)
             """)
     List<NoteEntity> findByUserIdAndPlaylistId(@Param("userId") UUID userId, @Param("playlistId") UUID playlistId);
+
+    @Query("""
+            select n from NoteEntity n
+            where n.user.id = :userId and n.video.id = :videoId
+            """)
+    List<NoteEntity> findAllByUserIdAndVideoId(@Param("userId") UUID userId, @Param("videoId") UUID videoId);
+
+    @Query("""
+            select distinct n from NoteEntity n
+            left join n.video v
+            left join n.sourcePlaylist sp
+            where n.user.id = :userId
+              and (v.playlist.id = :playlistId or sp.id = :playlistId)
+              and (
+                :q is null or :q = '' or
+                lower(n.title) like lower(concat('%', :q, '%')) or
+                lower(n.content) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourceVideoTitle, '')) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourcePlaylistTitle, '')) like lower(concat('%', :q, '%'))
+              )
+            """)
+    Page<NoteEntity> searchPlaylistNotes(@Param("userId") UUID userId,
+                                         @Param("playlistId") UUID playlistId,
+                                         @Param("q") String q,
+                                         Pageable pageable);
 }

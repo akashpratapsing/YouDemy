@@ -26,6 +26,8 @@ export const queryKeys = {
   notes: (filter: NoteFilter | string, q: string, sort: NoteSort | string, page: number, size: number) =>
     ['notes', filter, q, sort, page, size] as const,
   noteDetail: (id?: string) => ['noteDetail', id] as const,
+  playlistNotes: (playlistId: string, q: string, sort: string, page: number, size: number) =>
+    ['playlistNotes', playlistId, q, sort, page, size] as const,
   dashboard: ['dashboard'] as const,
   recentlyWatched: ['recentlyWatched'] as const,
   completedVideos: ['completedVideos'] as const,
@@ -124,6 +126,7 @@ function useInvalidateNoteLists() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: ['notes'] });
+    void queryClient.invalidateQueries({ queryKey: ['playlistNotes'] });
   };
 }
 
@@ -147,6 +150,22 @@ export function useNotes({ filter = 'all', q = '', sort = 'updated_desc', page =
   });
 }
 
+export function usePlaylistNotes(playlistId: string, {
+  q = '',
+  sort = 'updated_desc',
+  page = 0,
+  size = 50,
+}: Omit<NotesQuery, 'filter'> = {}) {
+  return useQuery({
+    queryKey: queryKeys.playlistNotes(playlistId, q, sort, page, size),
+    enabled: Boolean(playlistId),
+    queryFn: async () =>
+      unwrap(await api.get<ApiEnvelope<PagedResponse<NoteSummary>>>(`/playlists/${playlistId}/notes`, {
+        params: { q, sort, page, size },
+      })),
+  });
+}
+
 export function useNoteDetail(noteId?: string) {
   return useQuery({
     queryKey: queryKeys.noteDetail(noteId),
@@ -158,7 +177,13 @@ export function useNoteDetail(noteId?: string) {
 export function useCreateNote() {
   const invalidate = useInvalidateNotes();
   return useMutation({
-    mutationFn: async (request: { title: string; content: string; sourceType: 'STANDALONE' | 'VIDEO'; videoId?: string }) =>
+    mutationFn: async (request: {
+      title: string;
+      content: string;
+      sourceType: 'STANDALONE' | 'PLAYLIST' | 'VIDEO';
+      videoId?: string;
+      playlistId?: string;
+    }) =>
       unwrap(await api.post<ApiEnvelope<Note>>('/notes', request)),
     onSuccess: invalidate,
   });

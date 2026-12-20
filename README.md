@@ -23,8 +23,9 @@ The project is a production-oriented monorepo:
 - Private, versioned rich-text notes with optimistic stale-write protection and debounced autosave
 
 ### Independent notes
-- Dedicated `/notes` dashboard with All, Standalone, Video, and Recently Updated filters, search, sorting, and pagination
-- Standalone notes and existing video notes live in one place; removing a playlist or video never deletes a note
+- Dedicated `/notes` dashboard with All, Standalone, Playlist, Video, and Recently Updated filters, search, sorting, and pagination
+- Standalone notes, playlist notes, and video notes live in one place; removing a playlist or video never deletes a note
+- Playlist notes can be created directly from a playlist; video notes keep their parent playlist association and appear in playlist/global views
 - Structured TipTap/ProseMirror JSON editor with legacy HTML support, debounced autosave, and saved/saving/error/retry/conflict states
 - Source snapshots and a detach action preserve context after the original playlist or video disappears
 - Strict per-user ownership checks and optimistic versioning isolate notes between accounts
@@ -196,8 +197,10 @@ Errors use a matching envelope with `code`, `message`, optional `fieldErrors`, `
 | POST | `/api/videos/{id}/uncomplete` | Mark incomplete (idempotent) |
 | GET | `/api/videos/{id}/notes` | Get private note |
 | PUT | `/api/videos/{id}/notes` | Upsert note with optional `version` (legacy-compatible) |
-| POST | `/api/notes` | Create a standalone note |
-| GET | `/api/notes` | List notes with `filter`, `q`, `sort`, `page`, `size` |
+| POST | `/api/notes` | Create a note (`STANDALONE`, `PLAYLIST`, or `VIDEO`) |
+| GET | `/api/playlists/{playlistId}/notes` | List playlist notes (includes video notes from that playlist) |
+| POST | `/api/playlists/{playlistId}/notes` | Create a playlist-level note |
+| GET | `/api/notes` | List notes with `filter` (`all`, `standalone`, `playlist`, `video`, `recent`), `q`, `sort`, `page`, `size` |
 | GET | `/api/notes/search` | Search notes by title/content |
 | GET | `/api/notes/{id}` | Get note detail and source metadata |
 | PUT | `/api/notes/{id}` | Update title/content with optional `version` |
@@ -294,7 +297,8 @@ Current result: **23 tests passed**, TypeScript check and production build succe
 │           └── db/migration/
 │               ├── V1__initial_schema.sql
 │               ├── V2__add_created_at_to_user_video_progress.sql
-│               └── V3__independent_notes.sql
+│               ├── V3__independent_notes.sql
+│               └── V4__playlist_notes.sql
 ├── frontend/
 │   ├── Dockerfile
 │   ├── nginx.conf
@@ -317,7 +321,7 @@ Current result: **23 tests passed**, TypeScript check and production build succe
 
 ## Data model
 
-Flyway migrations `V1`–`V3` create and evolve:
+Flyway migrations `V1`–`V4` create and evolve:
 
 - `users` — credentials and account metadata
 - `playlists` — shared YouTube playlist metadata
@@ -335,7 +339,7 @@ Indexes cover user lookups, playlist/video ownership, progress aggregation, note
 - **Shared playlist rows:** multiple users importing the same YouTube playlist reuse one `playlists` row and one set of `videos`; only the `user_playlists` association is per-user.
 - **Import locking:** a per-playlist `ReentrantLock` surrounds a `TransactionTemplate`, so two concurrent imports cannot create duplicate metadata.
 - **Optimistic notes:** the backend rejects stale `version` values with HTTP 409, and the frontend sequences autosaves so an older response cannot overwrite a newer one.
-- **Independent notes:** notes own their lifecycle. `video_id` and `source_playlist_id` are nullable with `ON DELETE SET NULL`, and V3 backfills legacy video notes with snapshot titles so the centralized Notes UI remains useful after sources are removed.
+- **Independent notes:** notes own their lifecycle. `video_id` and `source_playlist_id` are nullable with `ON DELETE SET NULL`; V3 backfilled legacy video notes, and V4 keeps playlist associations/snapshots so video notes and playlist notes can be listed by playlist while remaining independent.
 - **Ownership first:** access checks run before returning playlist, video, progress, or note data; another user's resources return 404 rather than leaking existence.
 
 ---
@@ -349,9 +353,9 @@ See `DEPLOYMENT.md` for the full step-by-step guide. Key settings:
 | Backend | `backend` | `Dockerfile` | Fixes the `/pom.xml` and `/src` not found errors caused by building from the repo root. Health check: `/actuator/health`. |
 | Frontend | `frontend` | `Dockerfile` | Pass `VITE_API_BASE_URL` as a build argument pointing at the deployed backend `/api`. |
 
-Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On first backend start, Flyway applies V1–V3; startup logs should report `now at version v3`.
+Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On first backend start, Flyway applies V1–V4; startup logs should report `now at version v4`.
 
-Verified on 2026-12-20: migrations V1–V3 are applied to the Layerbase database, and all 7 existing video notes were backfilled as `VIDEO` notes with source snapshots.
+Verified on 2026-12-20: migrations V1–V4 are applied to the Layerbase database. All 7 pre-existing video notes remain `VIDEO` notes with source snapshots and playlist associations.
 
 ---
 
@@ -361,7 +365,7 @@ Verified on 2026-12-20: migrations V1–V3 are applied to the Layerbase database
 | --- | --- |
 | `YOUTUBE_API_ERROR` on import | Set a valid `YOUTUBE_API_KEY` and enable YouTube Data API v3 in Google Cloud. |
 | Backend cannot connect to DB | Make sure Postgres is running and `DATABASE_*` values match `.env`, or run the local H2 profile with `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`. |
-| Flyway checksum error | Do not edit applied migrations; add a new `V4__...sql` migration. |
+| Flyway checksum error | Do not edit applied migrations; add a new migration after `V4__...sql`. |
 | Frontend API 404 on direct route refresh | Nginx `try_files` fallback to `index.html` is configured in `frontend/nginx.conf`. |
 | Docker healthcheck fails | Confirm the backend is listening on 8080 and Postgres/backend containers are healthy via `docker compose ps`. |
 | Testcontainers migration test skipped | Docker daemon is not running; the rest of the suite still runs. |

@@ -26,9 +26,9 @@ Last updated: 2026-12-20
 | 5 – Notes Management | Complete | Private versioned video notes, 409 stale-write rejection, Tiptap editor, debounced autosave with request sequencing. |
 | 6 – Main Frontend | Complete | Dashboard, library, import dialog, two-panel learning page, YouTube IFrame player, search/filters/sorting, recent/completed/settings, dark mode, lazy-loaded routes. |
 | 7 – Dashboard / UX | Complete | Continue-learning cards, stats, recent activity, skeleton/empty/error states, toast feedback, responsive layouts. |
-| 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Video/Recently Updated filters, search, sort, pagination, standalone notes, structured JSON editor, autosave states, detach, delete, ownership validation, V3 migration/backfill. |
-| 9 – Testing | Complete | 28 backend tests (1 Docker-dependent skip), 23 frontend tests, TypeScript check and production build pass. |
-| 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V3 applied and verified on Layerbase; Docker runtime startup and live YouTube import still require the target environment. |
+| 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Playlist/Video/Recently Updated filters, search, sort, pagination, standalone + playlist notes, video notes with parent playlist context, structured JSON editor, autosave states, detach, delete, ownership validation, V3/V4 migration/backfill. |
+| 9 – Testing | Complete | 31 backend tests (1 Docker-dependent skip), 27 frontend tests, TypeScript check and production build pass. |
+| 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V4 applied and verified on Layerbase; Docker runtime startup and live YouTube import still require the target environment. |
 
 ## Implemented Features
 
@@ -37,7 +37,8 @@ Last updated: 2026-12-20
 - Playlist endpoints: import, list, summary, remove from library, set last-watched, resync, paged videos, progress summary. Removing a playlist detaches notes instead of deleting them.
 - Video endpoints: idempotent complete/uncomplete and legacy-compatible private versioned note read/write.
 - Independent notes endpoints: `POST /api/notes`, `GET /api/notes`, `GET /api/notes/search`, `GET /api/notes/{id}`, `PUT /api/notes/{id}`, `DELETE /api/notes/{id}`, `PATCH /api/notes/{id}/source`.
-- Notes support standalone and video sources, nullable `video_id` / `source_playlist_id` with `ON DELETE SET NULL`, source snapshots, `content_format` (`JSON` or legacy `HTML`), title, and user-scoped ownership checks.
+- Playlist notes endpoints: `GET /api/playlists/{playlistId}/notes`, `POST /api/playlists/{playlistId}/notes`.
+- Notes support standalone, playlist, and video sources; video notes keep parent playlist association. `video_id` / `source_playlist_id` use `ON DELETE SET NULL`, source snapshots are preserved, and ownership checks are enforced on all note/playlist operations.
 - Per-user dashboard statistics/activity, recently watched, completed videos.
 - YouTube URL parsing and Data API v3 client with playlist metadata, paginated items, private/deleted video filtering, and batched duration lookup.
 - Shared playlist/video metadata with per-user library, progress, notes, and access records; UUID keys and Flyway-managed constraints/indexes.
@@ -45,7 +46,7 @@ Last updated: 2026-12-20
 - Consistent success/error response envelopes, Bean Validation, structured field errors, actuator health endpoint.
 - Local file-backed H2 profile for development without PostgreSQL or Docker; data persists in `backend/data/youdemy.mv.db`. PostgreSQL remains the production/default database.
 - Automatic import of repository-root `.env` for local backend runs, with environment variables taking precedence.
-- Flyway migrations `V1` (schema), `V2` (`user_video_progress.created_at`), `V3` (independent notes + backfill).
+- Flyway migrations `V1` (schema), `V2` (`user_video_progress.created_at`), `V3` (independent notes + backfill), `V4` (idempotent playlist-note association/index backfill).
 
 ### Frontend
 - Login/register pages, JWT persistence, auth guard, automatic unauthorized handling.
@@ -54,7 +55,8 @@ Last updated: 2026-12-20
 - Two-panel learning page with searchable video list, embedded YouTube IFrame player, completion controls, resume deep links, navigation.
 - Rich-text notes with structured TipTap JSON, debounced autosave, request sequencing, retry, version-conflict handling, and legacy HTML rendering.
 - Dedicated notes dashboard with filters, debounced search, sorting, pagination, cards, create/delete, and empty/error states.
-- Dedicated note editor page with title autosave, source label, detach, delete, and conflict-safe saving.
+- Playlist learning page includes a playlist Notes section (playlist + video notes) with create/edit/delete.
+- Dedicated note editor page with title autosave, source label, playlist/video context, detach, delete, and conflict-safe saving.
 - Recently watched, completed videos, settings pages; light/dark theme; toast feedback.
 - TanStack Query data layer, Axios client, React Router, Lucide icons, shadcn-style UI primitives.
 - Route-level lazy loading and manual vendor chunks to keep the initial bundle small.

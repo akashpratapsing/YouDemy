@@ -76,7 +76,7 @@ export interface PagedResponse<T> {
   totalPages: number;
 }
 
-export type NoteSourceType = 'STANDALONE' | 'VIDEO';
+export type NoteSourceType = 'STANDALONE' | 'PLAYLIST' | 'VIDEO';
 
 export interface NoteSource {
   type: NoteSourceType;
@@ -110,7 +110,7 @@ export interface NoteSummary {
   source: NoteSource;
 }
 
-export type NoteFilter = 'all' | 'standalone' | 'video' | 'recent';
+export type NoteFilter = 'all' | 'standalone' | 'playlist' | 'video' | 'recent';
 export type NoteSort = 'updated_desc' | 'updated_asc' | 'created_desc' | 'created_asc' | 'title_asc';
 
 export interface DashboardStats {

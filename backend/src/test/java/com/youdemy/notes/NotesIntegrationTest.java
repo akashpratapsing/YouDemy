@@ -2,6 +2,9 @@ package com.youdemy.notes;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.youdemy.notes.service.NoteService;
+import com.youdemy.user.repository.UserRepository;
+import com.youdemy.video.repository.VideoRepository;
 import com.youdemy.youtube.YouTubeApiClient;
 import com.youdemy.youtube.dto.YouTubePlaylistInfo;
 import com.youdemy.youtube.dto.YouTubeVideoItem;
@@ -20,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -40,12 +44,22 @@ class NotesIntegrationTest {
     private static final String PLAYLIST_ID = "PLnotes1234567890";
     private static final String URL = "https://www.youtube.com/playlist?list=" + PLAYLIST_ID;
     private static final String DOC = "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Standalone idea\"}]}]}";
+    private static final String EDITED_DOC = "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Edited note\"}]}]}";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private NoteService noteService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private VideoRepository videoRepository;
 
     @MockBean
     private YouTubeApiClient youTubeApiClient;
@@ -134,6 +148,146 @@ class NotesIntegrationTest {
     }
 
     @Test
+    void playlistAndVideoNotesAppearInPlaylistAndGlobalDashboards() throws Exception {
+        String alice = register("alice-playlist-notes@example.com");
+        String playlistId = importPlaylist(alice).path("playlist").path("id").asText();
+        String videoId = getJson(get("/api/playlists/{id}/videos", playlistId)
+                .header("Authorization", bearer(alice)))
+                .path("data").path("content").get(0).path("id").asText();
+
+        JsonNode playlistNote = request(post("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "Playlist ideas", "content", DOC))), 201);
+        JsonNode videoNote = request(post("/api/notes")
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "title", "Video ideas", "content", DOC, "sourceType", "VIDEO", "videoId", videoId))), 201);
+        assertThat(playlistNote.path("data").path("source").path("type").asText()).isEqualTo("PLAYLIST");
+        assertThat(videoNote.path("data").path("source").path("playlistId").asText()).isEqualTo(playlistId);
+
+        JsonNode playlistNotes = request(get("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(alice)), 200);
+        assertThat(playlistNotes.path("data").path("content")).hasSize(2);
+        JsonNode listedPlaylistNote = noteWithSourceType(playlistNotes, "PLAYLIST");
+        JsonNode listedVideoNote = noteWithSourceType(playlistNotes, "VIDEO");
+        assertThat(listedPlaylistNote.path("source").path("videoId").isNull()).isTrue();
+        assertThat(listedVideoNote.path("source").path("playlistId").asText()).isEqualTo(playlistId);
+
+        JsonNode globalNotes = request(get("/api/notes").header("Authorization", bearer(alice)), 200);
+        assertThat(globalNotes.path("data").path("totalElements").asLong()).isEqualTo(2);
+        assertThat(request(get("/api/notes?filter=playlist").header("Authorization", bearer(alice)), 200)
+                .path("data").path("totalElements").asLong()).isEqualTo(1);
+        assertThat(request(get("/api/notes?filter=video").header("Authorization", bearer(alice)), 200)
+                .path("data").path("totalElements").asLong()).isEqualTo(1);
+
+        String playlistNoteId = listedPlaylistNote.path("id").asText();
+        String videoNoteId = listedVideoNote.path("id").asText();
+        request(put("/api/notes/{id}", playlistNoteId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "title", "Playlist ideas revised",
+                        "content", DOC,
+                        "version", listedPlaylistNote.path("version").asLong()))), 200);
+        request(put("/api/videos/{id}/notes", videoId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "content", EDITED_DOC,
+                        "version", listedVideoNote.path("version").asLong()))), 200);
+
+        JsonNode afterEdits = request(get("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(alice)), 200);
+        assertThat(noteWithSourceType(afterEdits, "PLAYLIST").path("title").asText()).isEqualTo("Playlist ideas revised");
+        assertThat(request(get("/api/notes/{id}", videoNoteId).header("Authorization", bearer(alice)), 200)
+                .path("data").path("content").asText()).isEqualTo(EDITED_DOC);
+
+        request(delete("/api/notes/{id}", playlistNoteId).header("Authorization", bearer(alice)), 200);
+        JsonNode afterDelete = request(get("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(alice)), 200);
+        assertThat(afterDelete.path("data").path("content")).hasSize(1);
+        assertThat(noteWithSourceType(afterDelete, "VIDEO").path("id").asText()).isEqualTo(videoNoteId);
+    }
+
+    @Test
+    void deletingVideoThenPlaylistPreservesNotesAndHistory() throws Exception {
+        String email = "alice-preserve-notes@example.com";
+        String alice = register(email);
+        String playlistId = importPlaylist(alice).path("playlist").path("id").asText();
+        String videoId = getJson(get("/api/playlists/{id}/videos", playlistId)
+                .header("Authorization", bearer(alice)))
+                .path("data").path("content").get(0).path("id").asText();
+        UUID userId = userRepository.findByEmailIgnoreCase(email).orElseThrow().getId();
+
+        JsonNode playlistNote = request(post("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "Playlist ideas", "content", DOC))), 201);
+        request(put("/api/videos/{id}/notes", videoId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("content", DOC, "version", 0))), 200);
+
+        noteService.detachNotesForVideo(userId, UUID.fromString(videoId));
+        videoRepository.delete(videoRepository.findById(UUID.fromString(videoId)).orElseThrow());
+        videoRepository.flush();
+
+        JsonNode afterVideoDeletion = request(get("/api/notes?filter=playlist")
+                .header("Authorization", bearer(alice)), 200);
+        assertThat(afterVideoDeletion.path("data").path("totalElements").asLong()).isEqualTo(2);
+        JsonNode promoted = noteWithSourceType(afterVideoDeletion, "PLAYLIST");
+        assertThat(promoted.path("source").path("playlistId").asText()).isEqualTo(playlistId);
+        assertThat(promoted.path("source").path("videoId").isNull()).isTrue();
+        assertThat(promoted.path("source").path("videoTitle").asText()).isEqualTo("Intro");
+        assertThat(promoted.path("preview").asText()).contains("Standalone idea");
+
+        request(delete("/api/playlists/{id}/remove", playlistId).header("Authorization", bearer(alice)), 200);
+
+        JsonNode surviving = request(get("/api/notes?filter=standalone")
+                .header("Authorization", bearer(alice)), 200);
+        assertThat(surviving.path("data").path("totalElements").asLong()).isEqualTo(2);
+        for (JsonNode note : surviving.path("data").path("content")) {
+            assertThat(note.path("source").path("type").asText()).isEqualTo("STANDALONE");
+            assertThat(note.path("source").path("detached").asBoolean()).isTrue();
+            assertThat(note.path("source").path("playlistTitle").asText()).isEqualTo("Notes playlist");
+            assertThat(note.path("source").path("playlistId").isNull()).isTrue();
+            assertThat(note.path("source").path("videoId").isNull()).isTrue();
+        }
+        JsonNode survivingVideoNote = noteWithTitle(surviving, "Intro");
+        assertThat(survivingVideoNote.path("source").path("videoTitle").asText()).isEqualTo("Intro");
+        JsonNode survivingPlaylistNote = noteWithTitle(surviving, "Playlist ideas");
+        assertThat(survivingPlaylistNote.path("id").asText()).isEqualTo(playlistNote.path("data").path("id").asText());
+    }
+
+    @Test
+    void usersCannotAccessAnotherUsersPlaylistNotes() throws Exception {
+        String alice = register("alice-playlist-idor@example.com");
+        String bob = register("bob-playlist-idor@example.com");
+        String playlistId = importPlaylist(alice).path("playlist").path("id").asText();
+        JsonNode created = request(post("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "Private playlist note", "content", DOC))), 201);
+        String noteId = created.path("data").path("id").asText();
+
+        request(get("/api/playlists/{id}/notes", playlistId).header("Authorization", bearer(bob)), 404);
+        request(post("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(bob))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "Hacked", "content", DOC))), 404);
+        request(get("/api/notes/{id}", noteId).header("Authorization", bearer(bob)), 404);
+        request(put("/api/notes/{id}", noteId)
+                .header("Authorization", bearer(bob))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "Hacked", "content", DOC, "version", 0))), 404);
+        request(delete("/api/notes/{id}", noteId).header("Authorization", bearer(bob)), 404);
+        assertThat(request(get("/api/notes").header("Authorization", bearer(bob)), 200)
+                .path("data").path("totalElements").asLong()).isZero();
+    }
+
+    @Test
     void removingPlaylistDetachesNotesWithoutDeletingThem() throws Exception {
         String alice = register("alice-remove-playlist-notes@example.com");
         String playlistId = importPlaylist(alice).path("playlist").path("id").asText();
@@ -180,6 +334,20 @@ class NotesIntegrationTest {
 
         JsonNode bobList = request(get("/api/notes").header("Authorization", bearer(bob)), 200);
         assertThat(bobList.path("data").path("totalElements").asLong()).isZero();
+    }
+
+    private JsonNode noteWithSourceType(JsonNode page, String sourceType) {
+        for (JsonNode note : page.path("data").path("content")) {
+            if (sourceType.equals(note.path("source").path("type").asText())) return note;
+        }
+        throw new AssertionError("No note found with source type " + sourceType);
+    }
+
+    private JsonNode noteWithTitle(JsonNode page, String title) {
+        for (JsonNode note : page.path("data").path("content")) {
+            if (title.equals(note.path("title").asText())) return note;
+        }
+        throw new AssertionError("No note found with title " + title);
     }
 
     private String register(String email) throws Exception {

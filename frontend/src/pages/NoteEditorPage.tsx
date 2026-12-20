@@ -131,7 +131,7 @@ export function NoteEditorPage() {
   };
 
   const handleDetach = async () => {
-    if (!noteId || !note?.source?.videoId) return;
+    if (!noteId || !note?.source || note.source.type === 'STANDALONE') return;
     try {
       if (timerRef.current) clearTimeout(timerRef.current);
       dirtyRef.current = false;
@@ -143,7 +143,7 @@ export function NoteEditorPage() {
       setTitle(detached.title);
       setStatus('saved');
       setLastSaved(detached.updatedAt ? new Date(detached.updatedAt) : new Date());
-      toast.success('Note detached from its video.');
+      toast.success('Note detached from its source.');
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
@@ -219,12 +219,12 @@ export function NoteEditorPage() {
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2">
-              <Badge variant={source.type === 'VIDEO' && !source.detached ? 'default' : 'secondary'}>
+              <Badge variant={source.type !== 'STANDALONE' && !source.detached ? 'default' : 'secondary'}>
                 {sourceLabel(source)}
               </Badge>
               {source.detached && <span className="text-xs text-muted-foreground">Source removed — note preserved</span>}
             </div>
-            {source.videoTitle && <p className="truncate text-sm font-medium">{source.videoTitle}</p>}
+            {source.videoTitle && <p className="truncate text-sm font-medium">Video: {source.videoTitle}</p>}
             {source.playlistTitle && <p className="truncate text-xs text-muted-foreground">Playlist: {source.playlistTitle}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -235,7 +235,14 @@ export function NoteEditorPage() {
                 </Link>
               </Button>
             )}
-            {source.type === 'VIDEO' && source.videoId && (
+            {source.playlistId && source.type !== 'STANDALONE' && (
+              <Button variant="ghost" size="sm" asChild>
+                <Link to={`/playlists/${source.playlistId}`}>
+                  <ExternalLink className="mr-2 h-4 w-4" />Open playlist
+                </Link>
+              </Button>
+            )}
+            {source.type !== 'STANDALONE' && (source.videoId || source.playlistId) && (
               <Button variant="ghost" size="sm" onClick={() => void handleDetach()} disabled={isDetaching}>
                 <Unlink className="mr-2 h-4 w-4" />Detach
               </Button>
