@@ -69,7 +69,7 @@ describe('playlist notes section', () => {
     expect(screen.getByText(/Video: Introduction to Java/)).toBeInTheDocument();
     expect(screen.getAllByText(/Playlist: Java Complete Course/).length).toBeGreaterThan(0);
     expect(get).toHaveBeenCalledWith('/playlists/playlist-1/notes', expect.objectContaining({
-      params: expect.objectContaining({ page: 0, size: 6 }),
+      params: expect.objectContaining({ page: 0, size: 100, sort: 'position_asc' }),
     }));
   });
 

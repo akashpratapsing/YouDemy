@@ -6,6 +6,7 @@ import com.youdemy.notes.dto.CreateNoteRequest;
 import com.youdemy.notes.dto.CreatePlaylistNoteRequest;
 import com.youdemy.notes.dto.NoteDto;
 import com.youdemy.notes.dto.NoteSummaryDto;
+import com.youdemy.notes.dto.ReorderNotesRequest;
 import com.youdemy.notes.entity.NoteSourceType;
 import com.youdemy.notes.service.NoteService;
 import com.youdemy.user.service.UserService;
@@ -17,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -36,7 +38,7 @@ public class PlaylistNoteController {
     public ApiResponse<PagedResponse<NoteSummaryDto>> list(
             @PathVariable UUID playlistId,
             @RequestParam(defaultValue = "") String q,
-            @RequestParam(defaultValue = "updated_desc") String sort,
+            @RequestParam(defaultValue = "position_asc") String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         Page<NoteSummaryDto> result = noteService.listPlaylistNotes(
@@ -58,4 +60,12 @@ public class PlaylistNoteController {
         NoteDto created = noteService.createNote(userService.currentUserId(), scoped);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(created, "Playlist note created."));
     }
+
+    @PutMapping("/reorder")
+    public ApiResponse<Void> reorder(@PathVariable UUID playlistId, @Valid @RequestBody ReorderNotesRequest request) {
+        noteService.reorderPlaylistNotes(userService.currentUserId(), playlistId, request);
+        return ApiResponse.ok(null, "Notes reordered.");
+    }
 }
+
+

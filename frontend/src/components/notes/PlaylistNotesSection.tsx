@@ -1,47 +1,57 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useCreateNote, useDeleteNote, usePlaylistNotes } from '@/hooks/useApi';
+import { useCreateNote, useDeleteNote, usePlaylistNotes, useReorderPlaylistNotes } from '@/hooks/useApi';
 import { getErrorMessage } from '@/lib/api';
 import { sourceLabel } from '@/lib/noteContent';
 import { formatRelative } from '@/lib/utils';
 
 const EMPTY_DOC = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] });
-const PAGE_SIZE = 6;
+const PAGE_SIZE = 100;
 
 export function PlaylistNotesSection({ playlistId }: { playlistId: string }) {
   const navigate = useNavigate();
   const [page, setPage] = useState(0);
-  const { data, isLoading, isError, refetch } = usePlaylistNotes(playlistId, { page, size: PAGE_SIZE });
+  const { data, isLoading, isError, refetch } = usePlaylistNotes(playlistId, { page, size: PAGE_SIZE, sort: 'position_asc' });
   const { mutateAsync: createNote, isPending: isCreating } = useCreateNote();
   const { mutateAsync: deleteNote } = useDeleteNote();
+  const { mutateAsync: reorderNotes, isPending: isReordering } = useReorderPlaylistNotes(playlistId);
 
   const notes = data?.content ?? [];
 
-  const startCreating = async () => {
+  const move = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= notes.length) return;
+    const reordered = [...notes];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(target, 0, moved);
     try {
-      const note = await createNote({
-        title: 'Untitled note',
-        content: EMPTY_DOC,
-        sourceType: 'PLAYLIST',
-        playlistId,
-      });
-      if (note.id) navigate(`/notes/${note.id}`);
+      await reorderNotes(reordered.map((note, position) => ({ noteId: note.id, position })));
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
   };
 
-  const remove = async (noteId: string, title: string) => {
-    if (!window.confirm(`Delete "${title || 'Untitled note'}"? This cannot be undone.`)) return;
+  const startCreating = async () => {
+    try {
+      const note = await createNote({ sourceType: 'PLAYLIST', playlistId, content: EMPTY_DOC });
+      navigate(`/notes/${note.id}`);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const remove = async (noteId: string, title: string | null) => {
+    const confirmed = window.confirm(`Delete "${title || 'Untitled note'}"? This cannot be undone.`);
+    if (!confirmed) return;
     try {
       await deleteNote(noteId);
-      toast.success('Playlist note deleted.');
+      toast.success('Note deleted');
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
@@ -81,8 +91,28 @@ export function PlaylistNotesSection({ playlistId }: { playlistId: string }) {
           </div>
         ) : (
           <div className="space-y-2">
-            {notes.map((note) => (
+            {notes.map((note, index) => (
               <div key={note.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Move ${note.title || 'Untitled note'} up`}
+                    disabled={isReordering || index === 0}
+                    onClick={() => void move(index, -1)}
+                  >
+                    <ArrowUp className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Move ${note.title || 'Untitled note'} down`}
+                    disabled={isReordering || index === notes.length - 1}
+                    onClick={() => void move(index, 1)}
+                  >
+                    <ArrowDown className="h-4 w-4" />
+                  </Button>
+                </div>
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link to={`/notes/${note.id}`} className="truncate text-sm font-medium hover:underline">

@@ -11,12 +11,14 @@ public record NoteDto(
         String content,
         String contentFormat,
         long version,
+        Integer position,
         Instant createdAt,
         Instant updatedAt,
         NoteSourceDto source
 ) {
     public static NoteDto emptyVideo(UUID videoId) {
-        return new NoteDto(null, "", "", "JSON", 0, null, null,
+        return new NoteDto(null, "", "", "JSON", 0, null, null, null,
                 new NoteSourceDto(NoteSourceType.VIDEO, null, videoId, null, null, false));
     }
 }
+

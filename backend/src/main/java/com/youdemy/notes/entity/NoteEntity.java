@@ -70,6 +70,10 @@ public class NoteEntity extends BaseEntity {
     @Column(name = "source_video_title", length = 512)
     private String sourceVideoTitle;
 
+    /** Playlist-scoped ordering. Null for standalone notes. */
+    @Column(name = "position")
+    private Integer position;
+
     /** Optimistic lock used to reject stale debounced autosaves. */
     @Version
     @Column(name = "version", nullable = false)
@@ -79,3 +83,4 @@ public class NoteEntity extends BaseEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 }
+

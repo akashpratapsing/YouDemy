@@ -140,7 +140,7 @@ function useInvalidateNotes() {
   };
 }
 
-export function useNotes({ filter = 'all', q = '', sort = 'updated_desc', page = 0, size = 50 }: NotesQuery = {}) {
+export function useNotes({ filter = 'all', q = '', sort = 'position_asc', page = 0, size = 50 }: NotesQuery = {}) {
   return useQuery({
     queryKey: queryKeys.notes(filter, q, sort, page, size),
     queryFn: async () =>
@@ -152,7 +152,7 @@ export function useNotes({ filter = 'all', q = '', sort = 'updated_desc', page =
 
 export function usePlaylistNotes(playlistId: string, {
   q = '',
-  sort = 'updated_desc',
+  sort = 'position_asc',
   page = 0,
   size = 50,
 }: Omit<NotesQuery, 'filter'> = {}) {
@@ -178,7 +178,7 @@ export function useCreateNote() {
   const invalidate = useInvalidateNotes();
   return useMutation({
     mutationFn: async (request: {
-      title: string;
+      title?: string;
       content: string;
       sourceType: 'STANDALONE' | 'PLAYLIST' | 'VIDEO';
       videoId?: string;
@@ -336,5 +336,15 @@ export function useSaveNote() {
       queryClient.setQueryData(queryKeys.note(variables.videoId), note);
       invalidateLists();
     },
+  });
+}
+
+export function useReorderPlaylistNotes(playlistId: string) {
+  const invalidateLists = useInvalidateNoteLists();
+  return useMutation({
+    mutationFn: async (items: { noteId: string; position: number }[]) => {
+      await api.put(`/playlists/${playlistId}/notes/reorder`, { items });
+    },
+    onSuccess: invalidateLists,
   });
 }

@@ -11,8 +11,10 @@ public record NoteSummaryDto(
         String preview,
         String contentFormat,
         long version,
+        Integer position,
         Instant createdAt,
         Instant updatedAt,
         NoteSourceDto source
 ) {
 }
+

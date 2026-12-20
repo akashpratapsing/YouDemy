@@ -262,6 +262,57 @@ class NotesIntegrationTest {
     }
 
     @Test
+    void playlistNotesCanBeReorderedAndOrderPersists() throws Exception {
+        String alice = register("alice-reorder-notes@example.com");
+        String playlistId = importPlaylist(alice).path("playlist").path("id").asText();
+
+        String n1 = request(post("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "First", "content", DOC))), 201)
+                .path("data").path("id").asText();
+        String n2 = request(post("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "Second", "content", DOC))), 201)
+                .path("data").path("id").asText();
+        String n3 = request(post("/api/playlists/{id}/notes", playlistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "Third", "content", DOC))), 201)
+                .path("data").path("id").asText();
+
+        JsonNode listed = request(get("/api/playlists/{id}/notes?sort=position_asc", playlistId)
+                .header("Authorization", bearer(alice)), 200);
+        assertThat(listed.path("data").path("content").get(0).path("id").asText()).isEqualTo(n1);
+        assertThat(listed.path("data").path("content").get(1).path("id").asText()).isEqualTo(n2);
+        assertThat(listed.path("data").path("content").get(2).path("id").asText()).isEqualTo(n3);
+
+        request(put("/api/playlists/{id}/notes/reorder", playlistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("items", List.of(
+                        Map.of("noteId", n3, "position", 0),
+                        Map.of("noteId", n1, "position", 1),
+                        Map.of("noteId", n2, "position", 2)
+                )))), 200);
+
+        JsonNode reordered = request(get("/api/playlists/{id}/notes?sort=position_asc", playlistId)
+                .header("Authorization", bearer(alice)), 200);
+        assertThat(reordered.path("data").path("content").get(0).path("id").asText()).isEqualTo(n3);
+        assertThat(reordered.path("data").path("content").get(1).path("id").asText()).isEqualTo(n1);
+        assertThat(reordered.path("data").path("content").get(2).path("id").asText()).isEqualTo(n2);
+
+        request(delete("/api/notes/{id}", n1).header("Authorization", bearer(alice)), 200);
+        JsonNode afterDelete = request(get("/api/playlists/{id}/notes?sort=position_asc", playlistId)
+                .header("Authorization", bearer(alice)), 200);
+        assertThat(afterDelete.path("data").path("content")).hasSize(2);
+        assertThat(afterDelete.path("data").path("content").get(0).path("id").asText()).isEqualTo(n3);
+        assertThat(afterDelete.path("data").path("content").get(1).path("id").asText()).isEqualTo(n2);
+        assertThat(afterDelete.path("data").path("content").get(0).path("position").asInt()).isEqualTo(0);
+        assertThat(afterDelete.path("data").path("content").get(1).path("position").asInt()).isEqualTo(1);
+    }
+    @Test
     void usersCannotAccessAnotherUsersPlaylistNotes() throws Exception {
         String alice = register("alice-playlist-idor@example.com");
         String bob = register("bob-playlist-idor@example.com");

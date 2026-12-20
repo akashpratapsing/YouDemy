@@ -10,6 +10,8 @@ import com.youdemy.notes.dto.CreateNoteRequest;
 import com.youdemy.notes.dto.NoteDto;
 import com.youdemy.notes.dto.NoteSourceDto;
 import com.youdemy.notes.dto.NoteSummaryDto;
+import com.youdemy.notes.dto.ReorderNoteRequest;
+import com.youdemy.notes.dto.ReorderNotesRequest;
 import com.youdemy.notes.dto.SaveNoteRequest;
 import com.youdemy.notes.dto.UpdateNoteRequest;
 import com.youdemy.notes.entity.NoteEntity;
@@ -81,14 +83,15 @@ public class NoteService {
     /** Playlist-scoped list: includes playlist notes and video notes from that playlist. */
     public Page<NoteSummaryDto> listPlaylistNotes(UUID userId, UUID playlistId, String q, String sort, int page, int size) {
         accessService.requireOwnedPlaylist(userId, playlistId);
-        String sortKey = sort == null ? "updated_desc" : sort;
+        String sortKey = (sort == null || sort.isBlank()) ? "position_asc" : sort;
         Sort s = switch (sortKey) {
             case "updated_asc" -> Sort.by(Sort.Direction.ASC, "updatedAt");
             case "created_desc" -> Sort.by(Sort.Direction.DESC, "createdAt");
             case "created_asc" -> Sort.by(Sort.Direction.ASC, "createdAt");
             case "title_asc" -> Sort.by(Sort.Direction.ASC, "title").and(Sort.by(Sort.Direction.DESC, "updatedAt"));
             case "updated_desc", "recent" -> Sort.by(Sort.Direction.DESC, "updatedAt");
-            default -> Sort.by(Sort.Direction.DESC, "updatedAt");
+            case "position_asc" -> Sort.by(Sort.Order.asc("position").nullsLast()).and(Sort.by(Sort.Direction.DESC, "updatedAt"));
+            default -> Sort.by(Sort.Order.asc("position").nullsLast()).and(Sort.by(Sort.Direction.DESC, "updatedAt"));
         };
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), s);
         String query = q == null ? "" : q.trim();
@@ -117,14 +120,19 @@ public class NoteService {
             noteRepository.findByUserIdAndVideoId(userId, video.getId()).ifPresent(existing -> {
                 throw new ConflictException("A note for this video already exists.");
             });
+            if (note.getSourcePlaylist() != null) {
+                note.setPosition(nextPosition(userId, note.getSourcePlaylist().getId()));
+            }
         } else if (sourceType == NoteSourceType.PLAYLIST) {
             if (request.playlistId() == null) {
                 throw new BadRequestException("playlistId is required for playlist notes.");
             }
             PlaylistEntity playlist = accessService.requireOwnedPlaylist(userId, request.playlistId()).getPlaylist();
             applyPlaylistSource(note, playlist);
+            note.setPosition(nextPosition(userId, playlist.getId()));
         } else {
             note.setSourceType(NoteSourceType.STANDALONE);
+            note.setPosition(null);
         }
 
         if (note.getTitle().isBlank()) {
@@ -180,12 +188,20 @@ public class NoteService {
                 note = new NoteEntity();
                 note.setUser(userRepository.getReferenceById(userId));
                 applyVideoSource(note, video);
+                if (note.getSourcePlaylist() != null) {
+                    note.setPosition(nextPosition(userId, note.getSourcePlaylist().getId()));
+                }
             } else {
                 verifyVersion(existing, request.version());
                 note = existing;
                 // keep source snapshots fresh when the note is actively edited from the video page
                 if (note.getVideo() != null) {
+                    UUID previousPlaylistId = note.getSourcePlaylist() != null ? note.getSourcePlaylist().getId() : null;
                     applyVideoSource(note, note.getVideo());
+                    UUID currentPlaylistId = note.getSourcePlaylist() != null ? note.getSourcePlaylist().getId() : null;
+                    if (currentPlaylistId != null && (note.getPosition() == null || !currentPlaylistId.equals(previousPlaylistId))) {
+                        note.setPosition(nextPosition(userId, currentPlaylistId));
+                    }
                 }
             }
             if (title != null) {
@@ -206,53 +222,109 @@ public class NoteService {
     @Transactional
     public void deleteNote(UUID userId, UUID noteId) {
         NoteEntity note = requireOwnedNote(userId, noteId);
+        UUID playlistId = note.getSourcePlaylist() != null ? note.getSourcePlaylist().getId()
+                : (note.getVideo() != null && note.getVideo().getPlaylist() != null ? note.getVideo().getPlaylist().getId() : null);
         noteRepository.delete(note);
+        noteRepository.flush();
+        if (playlistId != null) {
+            normalizePositions(userId, playlistId);
+        }
     }
 
     @Transactional
     public NoteDto detachSource(UUID userId, UUID noteId) {
         NoteEntity note = requireOwnedNote(userId, noteId);
+        UUID playlistId = note.getSourcePlaylist() != null ? note.getSourcePlaylist().getId()
+                : (note.getVideo() != null && note.getVideo().getPlaylist() != null ? note.getVideo().getPlaylist().getId() : null);
         detach(note);
-        return toDto(noteRepository.saveAndFlush(note));
+        NoteDto dto = toDto(noteRepository.saveAndFlush(note));
+        if (playlistId != null) {
+            normalizePositions(userId, playlistId);
+        }
+        return dto;
     }
 
     @Transactional
-    public int detachNotesForPlaylist(UUID userId, UUID playlistId) {
-        // Preserve notes; only clear invalid live associations.
+    public void reorderPlaylistNotes(UUID userId, UUID playlistId, ReorderNotesRequest request) {
+        accessService.requireOwnedPlaylist(userId, playlistId);
         List<NoteEntity> notes = noteRepository.findByUserIdAndPlaylistId(userId, playlistId);
+        if (notes.size() != request.items().size()) {
+            throw new BadRequestException("Reorder request must include every playlist note exactly once.");
+        }
+        java.util.Map<UUID, NoteEntity> byId = new java.util.HashMap<>();
         for (NoteEntity note : notes) {
-            detach(note);
+            byId.put(note.getId(), note);
+        }
+        java.util.Set<Integer> seenPositions = new java.util.HashSet<>();
+        for (ReorderNoteRequest item : request.items()) {
+            if (item.noteId() == null) {
+                throw new BadRequestException("noteId is required.");
+            }
+            if (item.position() < 0 || item.position() >= notes.size() || !seenPositions.add(item.position())) {
+                throw new BadRequestException("Positions must be contiguous and unique.");
+            }
+            NoteEntity note = byId.remove(item.noteId());
+            if (note == null) {
+                throw new BadRequestException("Reorder request contains a note that does not belong to this playlist.");
+            }
+            note.setPosition(item.position());
+        }
+        if (!byId.isEmpty()) {
+            throw new BadRequestException("Reorder request must include every playlist note exactly once.");
+        }
+        noteRepository.saveAll(notes);
+        noteRepository.flush();
+    }
+
+    /**
+     * Compatibility hook: when a video disappears, keep the note. If the owning playlist is still
+     * present for the user, convert to a playlist note; otherwise detach to standalone.
+     */
+    @Transactional
+    public void detachNotesForVideo(UUID userId, UUID videoId) {
+        List<NoteEntity> notes = noteRepository.findAllByUserIdAndVideoId(userId, videoId);
+        for (NoteEntity note : notes) {
+            UUID playlistId = note.getSourcePlaylist() != null ? note.getSourcePlaylist().getId()
+                    : (note.getVideo() != null && note.getVideo().getPlaylist() != null ? note.getVideo().getPlaylist().getId() : null);
+            String playlistTitle = note.getSourcePlaylistTitle();
+            if (playlistTitle == null && note.getSourcePlaylist() != null) playlistTitle = note.getSourcePlaylist().getTitle();
+            if (playlistTitle == null && note.getVideo() != null && note.getVideo().getPlaylist() != null) {
+                playlistTitle = note.getVideo().getPlaylist().getTitle();
+            }
+            if (note.getSourceVideoTitle() == null && note.getVideo() != null) {
+                note.setSourceVideoTitle(note.getVideo().getTitle());
+            }
+            note.setVideo(null);
+            if (playlistId != null && userPlaylistRepository.existsByUserIdAndPlaylistId(userId, playlistId)) {
+                PlaylistEntity playlist = accessService.requireOwnedPlaylist(userId, playlistId).getPlaylist();
+                note.setSourceType(NoteSourceType.PLAYLIST);
+                note.setSourcePlaylist(playlist);
+                note.setSourcePlaylistTitle(playlistTitle != null ? playlistTitle : playlist.getTitle());
+                if (note.getPosition() == null) {
+                    note.setPosition(nextPosition(userId, playlistId));
+                }
+            } else {
+                note.setSourcePlaylist(null);
+                note.setSourceType(NoteSourceType.STANDALONE);
+                note.setSourcePlaylistTitle(playlistTitle);
+                // position preserved as historical metadata
+            }
         }
         if (!notes.isEmpty()) {
             noteRepository.saveAll(notes);
         }
-        return notes.size();
     }
-
-    /** Called when a video disappears: keep the note and promote it to a playlist note when possible. */
     @Transactional
-    public int detachNotesForVideo(UUID userId, UUID videoId) {
-        List<NoteEntity> notes = noteRepository.findAllByUserIdAndVideoId(userId, videoId);
+    public int detachNotesForPlaylist(UUID userId, UUID playlistId) {
+        List<NoteEntity> notes = noteRepository.findByUserIdAndPlaylistId(userId, playlistId);
         for (NoteEntity note : notes) {
-            VideoEntity video = note.getVideo();
-            if (note.getSourceVideoTitle() == null && video != null) {
-                note.setSourceVideoTitle(video.getTitle());
-            }
-            PlaylistEntity playlist = note.getSourcePlaylist();
-            if (playlist == null && video != null) {
-                playlist = video.getPlaylist();
-            }
-            boolean playlistStillOwned = playlist != null
-                    && userPlaylistRepository.existsByUserIdAndPlaylistId(userId, playlist.getId());
-            if (playlistStillOwned) {
-                note.setSourcePlaylist(playlist);
-                if (note.getSourcePlaylistTitle() == null) {
-                    note.setSourcePlaylistTitle(playlist.getTitle());
-                }
-                note.setVideo(null);
-                note.setSourceType(NoteSourceType.PLAYLIST);
-            } else {
-                detach(note);
+            // Keep the note content/history, but sever the live playlist/video associations owned by this playlist.
+            // Preserve relative ordering (position) as historical metadata while clearing playlist_id.
+            if (note.getVideo() != null && note.getVideo().getPlaylist() != null
+                    && playlistId.equals(note.getVideo().getPlaylist().getId())) {
+                detach(note, true);
+            } else if (note.getSourcePlaylist() != null && playlistId.equals(note.getSourcePlaylist().getId())) {
+                detach(note, true);
             }
         }
         if (!notes.isEmpty()) {
@@ -262,6 +334,15 @@ public class NoteService {
     }
 
     private void detach(NoteEntity note) {
+        detach(note, false);
+    }
+
+    /**
+     * @param preservePosition keep the numeric position when the note is being detached because its
+     *                         playlist was removed; the playlist association is still cleared but the
+     *                         relative ordering is preserved as historical metadata.
+     */
+    private void detach(NoteEntity note, boolean preservePosition) {
         if (note.getSourceType() == NoteSourceType.VIDEO) {
             // Keep snapshots as historical metadata.
             if (note.getSourceVideoTitle() == null && note.getVideo() != null) {
@@ -271,9 +352,36 @@ public class NoteService {
                 note.setSourcePlaylistTitle(note.getVideo().getPlaylist().getTitle());
             }
         }
+        if (note.getSourcePlaylistTitle() == null && note.getSourcePlaylist() != null) {
+            note.setSourcePlaylistTitle(note.getSourcePlaylist().getTitle());
+        }
         note.setVideo(null);
         note.setSourcePlaylist(null);
         note.setSourceType(NoteSourceType.STANDALONE);
+        if (!preservePosition) {
+            note.setPosition(null);
+        }
+    }
+
+    private int nextPosition(UUID userId, UUID playlistId) {
+        int max = noteRepository.findMaxPosition(userId, playlistId);
+        return Math.max(0, max + 1);
+    }
+
+    private void normalizePositions(UUID userId, UUID playlistId) {
+        List<NoteEntity> notes = noteRepository.findByUserIdAndPlaylistId(userId, playlistId).stream()
+                .sorted(java.util.Comparator
+                        .comparing((NoteEntity n) -> n.getPosition() == null ? Integer.MAX_VALUE : n.getPosition())
+                        .thenComparing(NoteEntity::getCreatedAt, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+                        .thenComparing(NoteEntity::getId))
+                .toList();
+        int pos = 0;
+        for (NoteEntity note : notes) {
+            note.setPosition(pos++);
+        }
+        if (!notes.isEmpty()) {
+            noteRepository.saveAll(notes);
+        }
     }
 
     private void applyVideoSource(NoteEntity note, VideoEntity video) {
@@ -378,6 +486,7 @@ public class NoteService {
                 note.getContent(),
                 note.getContentFormat(),
                 note.getVersion() == null ? 0 : note.getVersion(),
+                note.getPosition(),
                 note.getCreatedAt(),
                 note.getUpdatedAt(),
                 toSource(note)
@@ -391,6 +500,7 @@ public class NoteService {
                 preview(note),
                 note.getContentFormat(),
                 note.getVersion() == null ? 0 : note.getVersion(),
+                note.getPosition(),
                 note.getCreatedAt(),
                 note.getUpdatedAt(),
                 toSource(note)
@@ -472,3 +582,10 @@ public class NoteService {
         return "";
     }
 }
+
+
+
+
+
+
+

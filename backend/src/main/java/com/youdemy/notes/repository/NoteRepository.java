@@ -66,6 +66,12 @@ public interface NoteRepository extends JpaRepository<NoteEntity, UUID> {
     List<NoteEntity> findByUserIdAndPlaylistId(@Param("userId") UUID userId, @Param("playlistId") UUID playlistId);
 
     @Query("""
+            select coalesce(max(n.position), -1) from NoteEntity n
+            where n.user.id = :userId and n.sourcePlaylist.id = :playlistId
+            """)
+    int findMaxPosition(@Param("userId") UUID userId, @Param("playlistId") UUID playlistId);
+
+    @Query("""
             select n from NoteEntity n
             where n.user.id = :userId and n.video.id = :videoId
             """)
@@ -90,3 +96,4 @@ public interface NoteRepository extends JpaRepository<NoteEntity, UUID> {
                                          @Param("q") String q,
                                          Pageable pageable);
 }
+
