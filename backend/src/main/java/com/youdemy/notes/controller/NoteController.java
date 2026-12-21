@@ -4,6 +4,7 @@ import com.youdemy.common.ApiResponse;
 import com.youdemy.common.PagedResponse;
 import com.youdemy.notes.dto.CreateNoteRequest;
 import com.youdemy.notes.dto.NoteDto;
+import com.youdemy.notes.dto.NoteGroupDto;
 import com.youdemy.notes.dto.NoteSummaryDto;
 import com.youdemy.notes.dto.UpdateNoteRequest;
 import com.youdemy.notes.service.NoteService;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -49,6 +51,14 @@ public class NoteController {
             @RequestParam(defaultValue = "50") int size) {
         return ApiResponse.ok(toPagedResponse(
                 noteService.listNotes(userService.currentUserId(), filter, q, sort, page, size)));
+    }
+
+    @GetMapping("/groups")
+    public ApiResponse<List<NoteGroupDto>> groups(
+            @RequestParam(defaultValue = "all") String filter,
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "updated_desc") String sort) {
+        return ApiResponse.ok(noteService.listNoteGroups(userService.currentUserId(), filter, q, sort));
     }
 
     @GetMapping("/search")

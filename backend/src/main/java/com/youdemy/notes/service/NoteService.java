@@ -8,6 +8,7 @@ import com.youdemy.common.exception.ConflictException;
 import com.youdemy.common.exception.ResourceNotFoundException;
 import com.youdemy.notes.dto.CreateNoteRequest;
 import com.youdemy.notes.dto.NoteDto;
+import com.youdemy.notes.dto.NoteGroupDto;
 import com.youdemy.notes.dto.NoteSourceDto;
 import com.youdemy.notes.dto.NoteSummaryDto;
 import com.youdemy.notes.dto.ReorderNoteRequest;
@@ -32,8 +33,12 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -96,6 +101,71 @@ public class NoteService {
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), s);
         String query = q == null ? "" : q.trim();
         return noteRepository.searchPlaylistNotes(userId, playlistId, query, pageable).map(this::toSummary);
+    }
+
+    public List<NoteGroupDto> listNoteGroups(UUID userId, String filter, String q, String sort) {
+        NoteSourceType type = switch (filter == null ? "all" : filter.toLowerCase(Locale.ROOT)) {
+            case "all", "recent", "" -> null;
+            case "standalone" -> NoteSourceType.STANDALONE;
+            case "playlist" -> NoteSourceType.PLAYLIST;
+            case "video" -> NoteSourceType.VIDEO;
+            default -> throw new BadRequestException("Invalid notes filter.");
+        };
+        String sortKey = sort == null ? "updated_desc" : sort;
+        Sort s = switch (sortKey) {
+            case "updated_asc" -> Sort.by(Sort.Direction.ASC, "updatedAt");
+            case "created_desc" -> Sort.by(Sort.Direction.DESC, "createdAt");
+            case "created_asc" -> Sort.by(Sort.Direction.ASC, "createdAt");
+            case "title_asc" -> Sort.by(Sort.Direction.ASC, "title").and(Sort.by(Sort.Direction.DESC, "updatedAt"));
+            case "updated_desc", "recent" -> Sort.by(Sort.Direction.DESC, "updatedAt");
+            default -> Sort.by(Sort.Direction.DESC, "updatedAt");
+        };
+        String query = q == null ? "" : q.trim();
+        List<NoteEntity> notes = noteRepository.searchAll(userId, type, query, s);
+
+        Map<String, List<NoteSummaryDto>> grouped = new LinkedHashMap<>();
+        Map<String, String> titles = new LinkedHashMap<>();
+        Map<String, UUID> ids = new LinkedHashMap<>();
+        List<NoteSummaryDto> standalone = new ArrayList<>();
+
+        for (NoteEntity note : notes) {
+            NoteSummaryDto dto = toSummary(note);
+            UUID playlistId = dto.source().playlistId();
+            boolean isStandaloneGroup = playlistId == null || dto.source().type() == NoteSourceType.STANDALONE;
+            if (isStandaloneGroup) {
+                standalone.add(dto);
+                continue;
+            }
+            String key = playlistId.toString();
+            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(dto);
+            ids.putIfAbsent(key, playlistId);
+            titles.putIfAbsent(key, dto.source().playlistTitle() != null && !dto.source().playlistTitle().isBlank()
+                    ? dto.source().playlistTitle()
+                    : "Untitled playlist");
+        }
+
+        List<NoteGroupDto> result = new ArrayList<>();
+        for (Map.Entry<String, List<NoteSummaryDto>> entry : grouped.entrySet()) {
+            List<NoteSummaryDto> items = entry.getValue();
+            items.sort(Comparator
+                    .comparing((NoteSummaryDto n) -> n.position() == null ? Integer.MAX_VALUE : n.position())
+                    .thenComparing(NoteSummaryDto::updatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(NoteSummaryDto::createdAt, Comparator.nullsLast(Comparator.reverseOrder())));
+            result.add(new NoteGroupDto(ids.get(entry.getKey()), titles.get(entry.getKey()), false, items.size(), items));
+        }
+
+        result.sort(Comparator.comparing((NoteGroupDto g) -> g.notes().stream()
+                        .map(NoteSummaryDto::updatedAt)
+                        .filter(java.util.Objects::nonNull)
+                        .max(Comparator.naturalOrder())
+                        .orElse(java.time.Instant.EPOCH),
+                Comparator.reverseOrder()).thenComparing(NoteGroupDto::playlistTitle, Comparator.nullsLast(String::compareToIgnoreCase)));
+
+        if (!standalone.isEmpty()) {
+            // keep standalone notes in the requested/global sort order (already from query)
+            result.add(new NoteGroupDto(null, "Standalone Notes", true, standalone.size(), standalone));
+        }
+        return result;
     }
 
     public NoteDto getNote(UUID userId, UUID noteId) {

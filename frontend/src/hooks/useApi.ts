@@ -8,6 +8,7 @@ import type {
   LearningActivity,
   Note,
   NoteFilter,
+  NoteGroup,
   NoteSort,
   NoteSummary,
   PagedResponse,
@@ -25,6 +26,8 @@ export const queryKeys = {
   note: (videoId?: string) => ['videoNote', videoId] as const,
   notes: (filter: NoteFilter | string, q: string, sort: NoteSort | string, page: number, size: number) =>
     ['notes', filter, q, sort, page, size] as const,
+  noteGroups: (filter: NoteFilter | string, q: string, sort: NoteSort | string) =>
+    ['noteGroups', filter, q, sort] as const,
   noteDetail: (id?: string) => ['noteDetail', id] as const,
   playlistNotes: (playlistId: string, q: string, sort: string, page: number, size: number) =>
     ['playlistNotes', playlistId, q, sort, page, size] as const,
@@ -126,6 +129,7 @@ function useInvalidateNoteLists() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: ['notes'] });
+    void queryClient.invalidateQueries({ queryKey: ['noteGroups'] });
     void queryClient.invalidateQueries({ queryKey: ['playlistNotes'] });
   };
 }
@@ -140,12 +144,22 @@ function useInvalidateNotes() {
   };
 }
 
-export function useNotes({ filter = 'all', q = '', sort = 'position_asc', page = 0, size = 50 }: NotesQuery = {}) {
+export function useNotes({ filter = 'all', q = '', sort = 'updated_desc', page = 0, size = 50 }: NotesQuery = {}) {
   return useQuery({
     queryKey: queryKeys.notes(filter, q, sort, page, size),
     queryFn: async () =>
       unwrap(await api.get<ApiEnvelope<PagedResponse<NoteSummary>>>('/notes', {
         params: { filter, q, sort, page, size },
+      })),
+  });
+}
+
+export function useNoteGroups({ filter = 'all', q = '', sort = 'updated_desc' }: Omit<NotesQuery, 'page' | 'size'> = {}) {
+  return useQuery({
+    queryKey: queryKeys.noteGroups(filter, q, sort),
+    queryFn: async () =>
+      unwrap(await api.get<ApiEnvelope<NoteGroup[]>>('/notes/groups', {
+        params: { filter, q, sort },
       })),
   });
 }

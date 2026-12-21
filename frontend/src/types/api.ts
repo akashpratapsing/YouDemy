@@ -105,9 +105,18 @@ export interface NoteSummary {
   preview: string;
   contentFormat: 'JSON' | 'HTML';
   version: number;
+  position: number | null;
   createdAt: string | null;
   updatedAt: string | null;
   source: NoteSource;
+}
+
+export interface NoteGroup {
+  playlistId: string | null;
+  playlistTitle: string;
+  standalone: boolean;
+  noteCount: number;
+  notes: NoteSummary[];
 }
 
 export type NoteFilter = 'all' | 'standalone' | 'playlist' | 'video' | 'recent';

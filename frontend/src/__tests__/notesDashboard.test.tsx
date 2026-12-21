@@ -52,55 +52,68 @@ const noteDetail = {
   source: sourceVideo,
 };
 
-const notesPage = {
-  content: [
-    {
-      id: 'note-1',
-      title: 'Java basics',
-      preview: 'Remember constructors',
-      contentFormat: 'JSON',
-      version: 3,
-      createdAt: '2026-11-01T10:00:00.000Z',
-      updatedAt: '2026-11-18T10:00:00.000Z',
-      source: sourceVideo,
-    },
-    {
-      id: 'note-2',
-      title: 'Standalone idea',
-      preview: 'A thought worth keeping',
-      contentFormat: 'JSON',
-      version: 1,
-      createdAt: '2026-11-02T10:00:00.000Z',
-      updatedAt: '2026-11-17T10:00:00.000Z',
-      source: {
-        type: 'STANDALONE',
-        playlistId: null,
-        videoId: null,
-        playlistTitle: null,
-        videoTitle: null,
-        detached: false,
+const noteGroups = [
+  {
+    playlistId: 'playlist-1',
+    playlistTitle: 'Java Complete Course',
+    standalone: false,
+    noteCount: 2,
+    notes: [
+      {
+        id: 'note-3',
+        title: 'Course outline',
+        preview: 'Week one topics',
+        contentFormat: 'JSON',
+        version: 2,
+        position: 0,
+        createdAt: '2026-11-03T10:00:00.000Z',
+        updatedAt: '2026-11-19T10:00:00.000Z',
+        source: sourcePlaylist,
       },
-    },
-    {
-      id: 'note-3',
-      title: 'Course outline',
-      preview: 'Week one topics',
-      contentFormat: 'JSON',
-      version: 2,
-      createdAt: '2026-11-03T10:00:00.000Z',
-      updatedAt: '2026-11-19T10:00:00.000Z',
-      source: sourcePlaylist,
-    },
-  ],
-  page: 0,
-  size: 12,
-  totalElements: 3,
-  totalPages: 1,
-};
+      {
+        id: 'note-1',
+        title: 'Java basics',
+        preview: 'Remember constructors',
+        contentFormat: 'JSON',
+        version: 3,
+        position: 1,
+        createdAt: '2026-11-01T10:00:00.000Z',
+        updatedAt: '2026-11-18T10:00:00.000Z',
+        source: sourceVideo,
+      },
+    ],
+  },
+  {
+    playlistId: null,
+    playlistTitle: 'Standalone Notes',
+    standalone: true,
+    noteCount: 1,
+    notes: [
+      {
+        id: 'note-2',
+        title: 'Standalone idea',
+        preview: 'A thought worth keeping',
+        contentFormat: 'JSON',
+        version: 1,
+        position: null,
+        createdAt: '2026-11-02T10:00:00.000Z',
+        updatedAt: '2026-11-17T10:00:00.000Z',
+        source: {
+          type: 'STANDALONE',
+          playlistId: null,
+          videoId: null,
+          playlistTitle: null,
+          videoTitle: null,
+          detached: false,
+        },
+      },
+    ],
+  },
+];
 
 function mockGet() {
   return vi.spyOn(api, 'get').mockImplementation(((url: string) => {
-    if (url === '/notes') return Promise.resolve({ data: envelope(notesPage) } as never);
+    if (url === '/notes/groups') return Promise.resolve({ data: envelope(noteGroups) } as never);
     if (url === '/notes/note-1') return Promise.resolve({ data: envelope(noteDetail) } as never);
     if (url === '/notes/note-3') return Promise.resolve({ data: envelope(playlistNoteDetail) } as never);
     return Promise.reject(new Error(`Unexpected GET ${url}`));
@@ -121,19 +134,22 @@ describe('notes dashboard', () => {
     expect(screen.getByText('Standalone idea')).toBeInTheDocument();
     expect(screen.getByText('Video note')).toBeInTheDocument();
     expect(screen.getByText('Playlist note')).toBeInTheDocument();
-    expect(screen.getByText('Playlist: Java Complete Course')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Java Complete Course' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Standalone Notes' })).toBeInTheDocument();
+    expect(screen.getByText('2 notes')).toBeInTheDocument();
+    expect(screen.getByText('1 note')).toBeInTheDocument();
     expect(screen.getAllByText('Standalone').length).toBeGreaterThan(0);
 
     await userEventSetup.click(screen.getByRole('tab', { name: 'Standalone' }));
     await waitFor(() => {
-      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes');
+      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes/groups');
       const params = call?.[1]?.params as Record<string, unknown> | undefined;
       expect(params?.filter).toBe('standalone');
     });
 
     await userEventSetup.click(screen.getByRole('tab', { name: 'Playlist' }));
     await waitFor(() => {
-      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes');
+      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes/groups');
       const params = call?.[1]?.params as Record<string, unknown> | undefined;
       expect(params?.filter).toBe('playlist');
     });
@@ -148,7 +164,7 @@ describe('notes dashboard', () => {
     await userEventSetup.type(screen.getByLabelText('Search notes'), 'constructors');
 
     await waitFor(() => {
-      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes');
+      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes/groups');
       const params = call?.[1]?.params as Record<string, unknown> | undefined;
       expect(params?.q).toBe('constructors');
     }, { timeout: 3000 });

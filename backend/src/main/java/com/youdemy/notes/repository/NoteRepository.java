@@ -4,8 +4,8 @@ import com.youdemy.notes.entity.NoteEntity;
 import com.youdemy.notes.entity.NoteSourceType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -95,5 +95,24 @@ public interface NoteRepository extends JpaRepository<NoteEntity, UUID> {
                                          @Param("playlistId") UUID playlistId,
                                          @Param("q") String q,
                                          Pageable pageable);
-}
 
+    @Query("""
+            select distinct n from NoteEntity n
+            left join n.video v
+            left join v.playlist p
+            left join n.sourcePlaylist sp
+            where n.user.id = :userId
+              and (:sourceType is null or n.sourceType = :sourceType)
+              and (
+                :q is null or :q = '' or
+                lower(n.title) like lower(concat('%', :q, '%')) or
+                lower(n.content) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourceVideoTitle, '')) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourcePlaylistTitle, '')) like lower(concat('%', :q, '%'))
+              )
+            """)
+    List<NoteEntity> searchAll(@Param("userId") UUID userId,
+                               @Param("sourceType") NoteSourceType sourceType,
+                               @Param("q") String q,
+                               Sort sort);
+}

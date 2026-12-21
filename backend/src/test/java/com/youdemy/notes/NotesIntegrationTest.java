@@ -43,6 +43,8 @@ class NotesIntegrationTest {
 
     private static final String PLAYLIST_ID = "PLnotes1234567890";
     private static final String URL = "https://www.youtube.com/playlist?list=" + PLAYLIST_ID;
+    private static final String SECOND_PLAYLIST_ID = "PLnotes0987654321";
+    private static final String SECOND_URL = "https://www.youtube.com/playlist?list=" + SECOND_PLAYLIST_ID;
     private static final String DOC = "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Standalone idea\"}]}]}";
     private static final String EDITED_DOC = "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Edited note\"}]}]}";
 
@@ -313,6 +315,72 @@ class NotesIntegrationTest {
         assertThat(afterDelete.path("data").path("content").get(1).path("position").asInt()).isEqualTo(1);
     }
     @Test
+    void globalNotesAreGroupedByPlaylistWithStandaloneNotesSeparate() throws Exception {
+        String alice = register("alice-grouped-notes@example.com");
+        String javaPlaylistId = importPlaylist(alice).path("playlist").path("id").asText();
+        when(youTubeApiClient.fetchPlaylistInfo(SECOND_PLAYLIST_ID)).thenReturn(new YouTubePlaylistInfo(
+                SECOND_PLAYLIST_ID, "Spring Boot Course", "Playlist for grouping", "https://img/spring.jpg", "Code Academy"));
+        when(youTubeApiClient.fetchPlaylistVideos(SECOND_PLAYLIST_ID)).thenReturn(List.of(
+                new YouTubeVideoItem("springvid0001", "Beans", "DI video", "https://img/2.jpg", 0)));
+        when(youTubeApiClient.fetchDurations(anyList())).thenReturn(Map.of("springvid0001", "PT5M"));
+        String springPlaylistId = importPlaylist(alice, SECOND_URL).path("playlist").path("id").asText();
+        String springVideoId = getJson(get("/api/playlists/{id}/videos", springPlaylistId)
+                .header("Authorization", bearer(alice)))
+                .path("data").path("content").get(0).path("id").asText();
+
+        request(post("/api/playlists/{id}/notes", javaPlaylistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "Java Fundamentals", "content", DOC))), 201);
+        request(post("/api/playlists/{id}/notes", javaPlaylistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "OOP Concepts", "content", DOC))), 201);
+        request(post("/api/playlists/{id}/notes", springPlaylistId)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("title", "Dependency Injection", "content", DOC))), 201);
+        request(post("/api/notes")
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "title", "Spring Security", "content", DOC, "sourceType", "VIDEO", "videoId", springVideoId))), 201);
+        request(post("/api/notes")
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "title", "Project Ideas", "content", DOC, "sourceType", "STANDALONE"))), 201);
+
+        JsonNode groups = request(get("/api/notes/groups").header("Authorization", bearer(alice)), 200);
+        assertThat(groups.path("data")).hasSize(3);
+
+        JsonNode javaGroup = groupWithTitle(groups, "Notes playlist");
+        assertThat(javaGroup.path("playlistId").asText()).isEqualTo(javaPlaylistId);
+        assertThat(javaGroup.path("standalone").asBoolean()).isFalse();
+        assertThat(javaGroup.path("noteCount").asInt()).isEqualTo(2);
+        assertThat(javaGroup.path("notes").get(0).path("title").asText()).isEqualTo("Java Fundamentals");
+        assertThat(javaGroup.path("notes").get(1).path("title").asText()).isEqualTo("OOP Concepts");
+        assertThat(javaGroup.path("notes").get(0).path("position").asInt()).isEqualTo(0);
+        assertThat(javaGroup.path("notes").get(1).path("position").asInt()).isEqualTo(1);
+
+        JsonNode springGroup = groupWithTitle(groups, "Spring Boot Course");
+        assertThat(springGroup.path("playlistId").asText()).isEqualTo(springPlaylistId);
+        assertThat(springGroup.path("standalone").asBoolean()).isFalse();
+        assertThat(springGroup.path("noteCount").asInt()).isEqualTo(2);
+        assertThat(groupNoteTitles(springGroup)).containsExactlyInAnyOrder("Dependency Injection", "Spring Security");
+        for (JsonNode note : springGroup.path("notes")) {
+            assertThat(note.path("source").path("playlistId").asText()).isEqualTo(springPlaylistId);
+        }
+
+        JsonNode standaloneGroup = groupWithTitle(groups, "Standalone Notes");
+        assertThat(standaloneGroup.path("playlistId").isNull()).isTrue();
+        assertThat(standaloneGroup.path("standalone").asBoolean()).isTrue();
+        assertThat(standaloneGroup.path("noteCount").asInt()).isEqualTo(1);
+        assertThat(standaloneGroup.path("notes").get(0).path("title").asText()).isEqualTo("Project Ideas");
+        assertThat(standaloneGroup.path("notes").get(0).path("source").path("playlistId").isNull()).isTrue();
+    }
+
+    @Test
     void usersCannotAccessAnotherUsersPlaylistNotes() throws Exception {
         String alice = register("alice-playlist-idor@example.com");
         String bob = register("bob-playlist-idor@example.com");
@@ -401,6 +469,21 @@ class NotesIntegrationTest {
         throw new AssertionError("No note found with title " + title);
     }
 
+    private JsonNode groupWithTitle(JsonNode response, String title) {
+        for (JsonNode group : response.path("data")) {
+            if (title.equals(group.path("playlistTitle").asText())) return group;
+        }
+        throw new AssertionError("No note group found with title " + title);
+    }
+
+    private java.util.Set<String> groupNoteTitles(JsonNode group) {
+        java.util.Set<String> titles = new java.util.HashSet<>();
+        for (JsonNode note : group.path("notes")) {
+            titles.add(note.path("title").asText());
+        }
+        return titles;
+    }
+
     private String register(String email) throws Exception {
         JsonNode result = request(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -409,10 +492,14 @@ class NotesIntegrationTest {
     }
 
     private JsonNode importPlaylist(String token) throws Exception {
+        return importPlaylist(token, URL);
+    }
+
+    private JsonNode importPlaylist(String token, String url) throws Exception {
         return request(post("/api/playlists/import")
                 .header("Authorization", bearer(token))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("url", URL))), 201)
+                .content(objectMapper.writeValueAsString(Map.of("url", url))), 201)
                 .path("data");
     }
 
