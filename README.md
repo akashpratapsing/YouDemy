@@ -104,7 +104,7 @@ When you run the backend locally from `backend/`, Spring Boot automatically impo
 docker compose up -d postgres
 ```
 
-Flyway applies `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_progress.sql`, and `V3__independent_notes.sql` automatically on backend startup. V3 backfills existing video notes as `VIDEO` notes and preserves their content.
+Flyway applies `V1`–`V6` automatically on backend startup. V3 backfills existing video notes as `VIDEO` notes, V4 keeps playlist snapshots, V5 adds playlist ordering, and V6 adds the hierarchical note-collection tree without rewriting existing notes.
 
 **No PostgreSQL installed?** Use the file-backed H2 local profile instead. No Docker or database setup is required:
 
@@ -298,7 +298,9 @@ Current result: **23 tests passed**, TypeScript check and production build succe
 │               ├── V1__initial_schema.sql
 │               ├── V2__add_created_at_to_user_video_progress.sql
 │               ├── V3__independent_notes.sql
-│               └── V4__playlist_notes.sql
+│               ├── V4__playlist_notes.sql
+│               ├── V5__note_ordering.sql
+│               └── V6__note_collections.sql
 ├── frontend/
 │   ├── Dockerfile
 │   ├── nginx.conf
@@ -321,16 +323,17 @@ Current result: **23 tests passed**, TypeScript check and production build succe
 
 ## Data model
 
-Flyway migrations `V1`–`V4` create and evolve:
+Flyway migrations `V1`–`V6` create and evolve:
 
 - `users` — credentials and account metadata
 - `playlists` — shared YouTube playlist metadata
 - `videos` — ordered videos belonging to a playlist
 - `user_playlists` — per-user library association, last access, last watched video
 - `user_video_progress` — per-user completion state
-- `notes` — per-user notes with structured JSON or legacy HTML content, a `@Version` column for optimistic locking, optional `video_id` / `source_playlist_id`, `source_type`, title, content format, and source snapshot fields
+- `notes` — per-user notes with structured JSON or legacy HTML content, a `@Version` column for optimistic locking, optional `video_id` / `source_playlist_id`, `source_type`, title, content format, source snapshot fields, playlist `position`, and an optional `collection_id`
+- `note_collections` — per-user folders with a self-referencing `parent_id`, unique sibling names, and a database trigger that rejects cycles
 
-Indexes cover user lookups, playlist/video ownership, progress aggregation, note listing by user/update time, and note source type. `video_id` and `source_playlist_id` use `ON DELETE SET NULL`, so deleting a source never deletes a note.
+Indexes cover user lookups, playlist/video ownership, progress aggregation, note listing by user/update time/source, and collection trees. `video_id` and `source_playlist_id` use `ON DELETE SET NULL`, so deleting a source never deletes a note. Deleting a collection unassigns its own notes and reparents its direct children; notes are never cascade-deleted with a collection.
 
 ---
 
@@ -340,6 +343,7 @@ Indexes cover user lookups, playlist/video ownership, progress aggregation, note
 - **Import locking:** a per-playlist `ReentrantLock` surrounds a `TransactionTemplate`, so two concurrent imports cannot create duplicate metadata.
 - **Optimistic notes:** the backend rejects stale `version` values with HTTP 409, and the frontend sequences autosaves so an older response cannot overwrite a newer one.
 - **Independent notes:** notes own their lifecycle. `video_id` and `source_playlist_id` are nullable with `ON DELETE SET NULL`; V3 backfilled legacy video notes, and V4 keeps playlist associations/snapshots so video notes and playlist notes can be listed by playlist while remaining independent.
+- **Collections are organizational only:** `notes.collection_id` does not change `source_type`, video/playlist links, snapshots, detach behavior, or playlist-scoped `position`. The dashboard keeps the original grouped-by-playlist view and adds a separate Collections explorer.
 - **Ownership first:** access checks run before returning playlist, video, progress, or note data; another user's resources return 404 rather than leaking existence.
 
 ---
@@ -353,9 +357,9 @@ See `DEPLOYMENT.md` for the full step-by-step guide. Key settings:
 | Backend | `backend` | `Dockerfile` | Fixes the `/pom.xml` and `/src` not found errors caused by building from the repo root. Health check: `/actuator/health`. |
 | Frontend | `frontend` | `Dockerfile` | Pass `VITE_API_BASE_URL` as a build argument pointing at the deployed backend `/api`. |
 
-Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On first backend start, Flyway applies V1–V4; startup logs should report `now at version v4`.
+Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On first backend start, Flyway applies V1–V6; startup logs should report `now at version v6`.
 
-Verified on 2026-12-20: migrations V1–V4 are applied to the Layerbase database. All 7 pre-existing video notes remain `VIDEO` notes with source snapshots and playlist associations.
+Verified on 2026-12-20: migrations V1–V5 are applied to the Layerbase database. All 7 pre-existing video notes remain `VIDEO` notes with source snapshots and playlist associations. V6 is additive and will be applied on the next backend startup; local real-PostgreSQL verification is pending because Docker/Testcontainers is unavailable.
 
 ---
 
@@ -365,7 +369,7 @@ Verified on 2026-12-20: migrations V1–V4 are applied to the Layerbase database
 | --- | --- |
 | `YOUTUBE_API_ERROR` on import | Set a valid `YOUTUBE_API_KEY` and enable YouTube Data API v3 in Google Cloud. |
 | Backend cannot connect to DB | Make sure Postgres is running and `DATABASE_*` values match `.env`, or run the local H2 profile with `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`. |
-| Flyway checksum error | Do not edit applied migrations; add a new migration after `V4__...sql`. |
+| Flyway checksum error | Do not edit applied migrations; add a new migration after `V6__...sql`. |
 | Frontend API 404 on direct route refresh | Nginx `try_files` fallback to `index.html` is configured in `frontend/nginx.conf`. |
 | Docker healthcheck fails | Confirm the backend is listening on 8080 and Postgres/backend containers are healthy via `docker compose ps`. |
 | Testcontainers migration test skipped | Docker daemon is not running; the rest of the suite still runs. |

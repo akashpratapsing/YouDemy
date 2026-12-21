@@ -87,6 +87,18 @@ export interface NoteSource {
   detached: boolean;
 }
 
+export interface NoteCollection {
+  id: string;
+  parentId: string | null;
+  name: string;
+  /** Notes directly assigned to this collection. */
+  noteCount: number;
+  /** Direct notes plus notes in all descendant collections. */
+  totalNoteCount: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
 export interface Note {
   /** Null only for the empty placeholder returned by the legacy video-note endpoint. */
   id: string | null;
@@ -94,6 +106,8 @@ export interface Note {
   content: string;
   contentFormat: 'JSON' | 'HTML';
   version: number;
+  position?: number | null;
+  collectionId?: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   source: NoteSource;
@@ -106,6 +120,7 @@ export interface NoteSummary {
   contentFormat: 'JSON' | 'HTML';
   version: number;
   position: number | null;
+  collectionId?: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   source: NoteSource;

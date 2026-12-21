@@ -56,7 +56,8 @@ public class PlaylistNoteController {
                 request.content(),
                 NoteSourceType.PLAYLIST,
                 null,
-                playlistId);
+                playlistId,
+                null);
         NoteDto created = noteService.createNote(userService.currentUserId(), scoped);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(created, "Playlist note created."));
     }

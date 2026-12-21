@@ -7,6 +7,7 @@ import type {
   ImportPlaylistResponse,
   LearningActivity,
   Note,
+  NoteCollection,
   NoteFilter,
   NoteGroup,
   NoteSort,
@@ -28,6 +29,9 @@ export const queryKeys = {
     ['notes', filter, q, sort, page, size] as const,
   noteGroups: (filter: NoteFilter | string, q: string, sort: NoteSort | string) =>
     ['noteGroups', filter, q, sort] as const,
+  noteCollections: ['noteCollections'] as const,
+  noteCollectionNotes: (id: string, q: string, sort: string, page: number, size: number) =>
+    ['noteCollectionNotes', id, q, sort, page, size] as const,
   noteDetail: (id?: string) => ['noteDetail', id] as const,
   playlistNotes: (playlistId: string, q: string, sort: string, page: number, size: number) =>
     ['playlistNotes', playlistId, q, sort, page, size] as const,
@@ -130,6 +134,8 @@ function useInvalidateNoteLists() {
   return () => {
     void queryClient.invalidateQueries({ queryKey: ['notes'] });
     void queryClient.invalidateQueries({ queryKey: ['noteGroups'] });
+    void queryClient.invalidateQueries({ queryKey: ['noteCollections'] });
+    void queryClient.invalidateQueries({ queryKey: ['noteCollectionNotes'] });
     void queryClient.invalidateQueries({ queryKey: ['playlistNotes'] });
   };
 }
@@ -144,9 +150,10 @@ function useInvalidateNotes() {
   };
 }
 
-export function useNotes({ filter = 'all', q = '', sort = 'updated_desc', page = 0, size = 50 }: NotesQuery = {}) {
+export function useNotes({ filter = 'all', q = '', sort = 'updated_desc', page = 0, size = 50, enabled = true }: NotesQuery & { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.notes(filter, q, sort, page, size),
+    enabled,
     queryFn: async () =>
       unwrap(await api.get<ApiEnvelope<PagedResponse<NoteSummary>>>('/notes', {
         params: { filter, q, sort, page, size },
@@ -154,13 +161,45 @@ export function useNotes({ filter = 'all', q = '', sort = 'updated_desc', page =
   });
 }
 
-export function useNoteGroups({ filter = 'all', q = '', sort = 'updated_desc' }: Omit<NotesQuery, 'page' | 'size'> = {}) {
+export function useNoteGroups({ filter = 'all', q = '', sort = 'updated_desc', enabled = true }: Omit<NotesQuery, 'page' | 'size'> & { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.noteGroups(filter, q, sort),
+    enabled,
     queryFn: async () =>
       unwrap(await api.get<ApiEnvelope<NoteGroup[]>>('/notes/groups', {
         params: { filter, q, sort },
       })),
+  });
+}
+
+export function useNoteCollections() {
+  return useQuery({
+    queryKey: queryKeys.noteCollections,
+    queryFn: async () => unwrap(await api.get<ApiEnvelope<NoteCollection[]>>('/note-collections')),
+  });
+}
+
+export function useCollectionNotes(collectionId?: string, {
+  q = '', sort = 'updated_desc', page = 0, size = 50, enabled = true,
+}: Omit<NotesQuery, 'filter'> & { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: queryKeys.noteCollectionNotes(collectionId ?? '', q, sort, page, size),
+    enabled: enabled && Boolean(collectionId),
+    queryFn: async () => unwrap(await api.get<ApiEnvelope<PagedResponse<NoteSummary>>>(
+      `/note-collections/${collectionId}/notes`, { params: { q, sort, page, size } },
+    )),
+  });
+}
+
+export function useUnorganizedNotes({
+  q = '', sort = 'updated_desc', page = 0, size = 50, enabled = true,
+}: Omit<NotesQuery, 'filter'> & { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: ['noteCollectionNotes', 'unorganized', q, sort, page, size] as const,
+    enabled,
+    queryFn: async () => unwrap(await api.get<ApiEnvelope<PagedResponse<NoteSummary>>>(
+      '/note-collections/unorganized/notes', { params: { q, sort, page, size } },
+    )),
   });
 }
 
@@ -197,6 +236,7 @@ export function useCreateNote() {
       sourceType: 'STANDALONE' | 'PLAYLIST' | 'VIDEO';
       videoId?: string;
       playlistId?: string;
+      collectionId?: string;
     }) =>
       unwrap(await api.post<ApiEnvelope<Note>>('/notes', request)),
     onSuccess: invalidate,
@@ -242,6 +282,56 @@ export function useDetachNote() {
       invalidateLists();
       void queryClient.invalidateQueries({ queryKey: ['videoNote'] });
     },
+  });
+}
+
+export function useMoveNoteToCollection() {
+  const queryClient = useQueryClient();
+  const invalidateLists = useInvalidateNoteLists();
+  return useMutation({
+    mutationFn: async ({ noteId, collectionId }: { noteId: string; collectionId: string | null }) =>
+      unwrap(await api.patch<ApiEnvelope<Note>>(`/notes/${noteId}/collection`, { collectionId })),
+    onSuccess: (note) => {
+      queryClient.setQueryData(queryKeys.noteDetail(note.id ?? undefined), note);
+      invalidateLists();
+    },
+  });
+}
+
+export function useCreateNoteCollection() {
+  const invalidate = useInvalidateNoteLists();
+  return useMutation({
+    mutationFn: async ({ name, parentId }: { name: string; parentId?: string | null }) =>
+      unwrap(await api.post<ApiEnvelope<NoteCollection>>('/note-collections', { name, parentId })),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRenameNoteCollection() {
+  const invalidate = useInvalidateNoteLists();
+  return useMutation({
+    mutationFn: async ({ id, name }: { id: string; name: string }) =>
+      unwrap(await api.put<ApiEnvelope<NoteCollection>>(`/note-collections/${id}`, { name })),
+    onSuccess: invalidate,
+  });
+}
+
+export function useMoveNoteCollection() {
+  const invalidate = useInvalidateNoteLists();
+  return useMutation({
+    mutationFn: async ({ id, parentId }: { id: string; parentId: string | null }) =>
+      unwrap(await api.patch<ApiEnvelope<NoteCollection>>(`/note-collections/${id}/parent`, { parentId })),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteNoteCollection() {
+  const invalidate = useInvalidateNoteLists();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await api.delete(`/note-collections/${id}`);
+    },
+    onSuccess: invalidate,
   });
 }
 

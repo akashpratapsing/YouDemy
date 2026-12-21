@@ -49,6 +49,11 @@ public class NoteEntity extends BaseEntity {
     @JoinColumn(name = "source_playlist_id")
     private PlaylistEntity sourcePlaylist;
 
+    /** Optional user-owned organizational collection. Independent of note source. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "collection_id")
+    private NoteCollectionEntity collection;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "source_type", nullable = false, length = 20)
     private NoteSourceType sourceType = NoteSourceType.STANDALONE;

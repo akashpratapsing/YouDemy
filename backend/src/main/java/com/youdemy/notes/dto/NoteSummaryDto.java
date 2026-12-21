@@ -12,6 +12,7 @@ public record NoteSummaryDto(
         String contentFormat,
         long version,
         Integer position,
+        UUID collectionId,
         Instant createdAt,
         Instant updatedAt,
         NoteSourceDto source

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, FileText, Trash2, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 import { RichTextEditor } from '@/components/notes/RichTextEditor';
@@ -27,7 +27,13 @@ const fallbackSource: NoteSource = {
 
 export function NoteEditorPage() {
   const { noteId } = useParams<{ noteId: string }>();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
+  const inCollectionsView = params.get('view') === 'collections';
+  const collectionId = params.get('collection');
+  const backTarget = inCollectionsView
+    ? `/notes?view=collections${collectionId ? `&collection=${encodeURIComponent(collectionId)}` : ''}`
+    : '/notes?view=playlists';
   const { data: note, isLoading, isError, refetch } = useNoteDetail(noteId);
   const { mutateAsync: updateNote } = useUpdateNote();
   const { mutateAsync: detachNote, isPending: isDetaching } = useDetachNote();
@@ -156,7 +162,7 @@ export function NoteEditorPage() {
       dirtyRef.current = false;
       await deleteNote(noteId);
       toast.success('Note deleted.');
-      navigate('/notes');
+      navigate(backTarget);
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
@@ -189,7 +195,7 @@ export function NoteEditorPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 animate-fade-in">
       <Button variant="ghost" size="sm" asChild>
-        <Link to="/notes"><ArrowLeft className="mr-2 h-4 w-4" />All notes</Link>
+        <Link to={backTarget}><ArrowLeft className="mr-2 h-4 w-4" />All notes</Link>
       </Button>
 
       <section className="space-y-4">

@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -115,4 +116,52 @@ public interface NoteRepository extends JpaRepository<NoteEntity, UUID> {
                                @Param("sourceType") NoteSourceType sourceType,
                                @Param("q") String q,
                                Sort sort);
+
+    @Query("""
+            select n from NoteEntity n
+            where n.user.id = :userId
+              and n.collection.id = :collectionId
+              and (
+                :q is null or :q = '' or
+                lower(n.title) like lower(concat('%', :q, '%')) or
+                lower(n.content) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourceVideoTitle, '')) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourcePlaylistTitle, '')) like lower(concat('%', :q, '%'))
+              )
+            """)
+    Page<NoteEntity> searchByCollection(@Param("userId") UUID userId,
+                                        @Param("collectionId") UUID collectionId,
+                                        @Param("q") String q,
+                                        Pageable pageable);
+
+    @Query("""
+            select n from NoteEntity n
+            where n.user.id = :userId
+              and n.collection is null
+              and (
+                :q is null or :q = '' or
+                lower(n.title) like lower(concat('%', :q, '%')) or
+                lower(n.content) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourceVideoTitle, '')) like lower(concat('%', :q, '%')) or
+                lower(coalesce(n.sourcePlaylistTitle, '')) like lower(concat('%', :q, '%'))
+              )
+            """)
+    Page<NoteEntity> searchUnorganized(@Param("userId") UUID userId,
+                                       @Param("q") String q,
+                                       Pageable pageable);
+
+    @Query("""
+            select n.collection.id, count(n) from NoteEntity n
+            where n.user.id = :userId and n.collection is not null
+            group by n.collection.id
+            """)
+    List<Object[]> countNotesByCollection(@Param("userId") UUID userId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update NoteEntity n
+            set n.collection = null
+            where n.user.id = :userId and n.collection.id = :collectionId
+            """)
+    int unassignNotesFromCollection(@Param("userId") UUID userId, @Param("collectionId") UUID collectionId);
 }

@@ -27,8 +27,9 @@ Last updated: 2026-12-20
 | 6 – Main Frontend | Complete | Dashboard, library, import dialog, two-panel learning page, YouTube IFrame player, search/filters/sorting, recent/completed/settings, dark mode, lazy-loaded routes. |
 | 7 – Dashboard / UX | Complete | Continue-learning cards, stats, recent activity, skeleton/empty/error states, toast feedback, responsive layouts. |
 | 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Playlist/Video/Recently Updated filters, search, sort, pagination, standalone + playlist notes, video notes with parent playlist context, structured JSON editor, autosave states, detach, delete, ownership validation, V3/V4 migration/backfill. |
-| 9 – Testing | Complete | 31 backend tests (1 Docker-dependent skip), 27 frontend tests, TypeScript check and production build pass. |
-| 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V4 applied and verified on Layerbase; Docker runtime startup and live YouTube import still require the target environment. |
+| 9 – Testing | Complete | 40 backend tests (2 Docker-dependent skips), 30 frontend tests, TypeScript check and production build pass. |
+| 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V5 applied and verified on Layerbase; V6 pending next startup. |
+| 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, collection explorer with breadcrumbs, search, and preserved playlist dashboard view. |
 
 ## Implemented Features
 
@@ -38,6 +39,7 @@ Last updated: 2026-12-20
 - Video endpoints: idempotent complete/uncomplete and legacy-compatible private versioned note read/write.
 - Independent notes endpoints: `POST /api/notes`, `GET /api/notes`, `GET /api/notes/search`, `GET /api/notes/{id}`, `PUT /api/notes/{id}`, `DELETE /api/notes/{id}`, `PATCH /api/notes/{id}/source`.
 - Playlist notes endpoints: `GET /api/playlists/{playlistId}/notes`, `POST /api/playlists/{playlistId}/notes`.
+- Note collection endpoints: `GET/POST /api/note-collections`, `PUT /api/note-collections/{id}`, `PATCH /api/note-collections/{id}/parent`, `DELETE /api/note-collections/{id}`, `GET /api/note-collections/{id}/notes`, `GET /api/note-collections/unorganized/notes`, and `PATCH /api/notes/{id}/collection`.
 - Notes support standalone, playlist, and video sources; video notes keep parent playlist association. `video_id` / `source_playlist_id` use `ON DELETE SET NULL`, source snapshots are preserved, and ownership checks are enforced on all note/playlist operations.
 - Per-user dashboard statistics/activity, recently watched, completed videos.
 - YouTube URL parsing and Data API v3 client with playlist metadata, paginated items, private/deleted video filtering, and batched duration lookup.

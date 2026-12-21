@@ -18,6 +18,8 @@ public record CreateNoteRequest(
 
         UUID videoId,
 
-        UUID playlistId
+        UUID playlistId,
+
+        UUID collectionId
 ) {
 }

@@ -15,8 +15,10 @@ import com.youdemy.notes.dto.ReorderNoteRequest;
 import com.youdemy.notes.dto.ReorderNotesRequest;
 import com.youdemy.notes.dto.SaveNoteRequest;
 import com.youdemy.notes.dto.UpdateNoteRequest;
+import com.youdemy.notes.entity.NoteCollectionEntity;
 import com.youdemy.notes.entity.NoteEntity;
 import com.youdemy.notes.entity.NoteSourceType;
+import com.youdemy.notes.repository.NoteCollectionRepository;
 import com.youdemy.notes.repository.NoteRepository;
 import com.youdemy.playlist.entity.PlaylistEntity;
 import com.youdemy.playlist.repository.UserPlaylistRepository;
@@ -50,6 +52,7 @@ public class NoteService {
     private static final String DEFAULT_DOC = "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}";
 
     private final NoteRepository noteRepository;
+    private final NoteCollectionRepository collectionRepository;
     private final PlaylistAccessService accessService;
     private final UserPlaylistRepository userPlaylistRepository;
     private final UserRepository userRepository;
@@ -168,6 +171,51 @@ public class NoteService {
         return result;
     }
 
+    /** Notes directly assigned to a user-owned collection. */
+    public Page<NoteSummaryDto> listCollectionNotes(UUID userId, UUID collectionId, String q, String sort,
+                                                     int page, int size) {
+        requireCollection(userId, collectionId);
+        Pageable pageable = notePageable(sort, page, size);
+        return noteRepository.searchByCollection(userId, collectionId, normalizeQuery(q), pageable)
+                .map(this::toSummary);
+    }
+
+    /** Notes that do not belong to any user-owned collection. */
+    public Page<NoteSummaryDto> listUnorganizedNotes(UUID userId, String q, String sort, int page, int size) {
+        Pageable pageable = notePageable(sort, page, size);
+        return noteRepository.searchUnorganized(userId, normalizeQuery(q), pageable)
+                .map(this::toSummary);
+    }
+
+    /** Changes only the organizational collection; note source and playlist data stay intact. */
+    @Transactional
+    public NoteDto moveNoteToCollection(UUID userId, UUID noteId, UUID collectionId) {
+        NoteEntity note = requireOwnedNote(userId, noteId);
+        note.setCollection(collectionId == null ? null : requireCollection(userId, collectionId));
+        return toDto(noteRepository.saveAndFlush(note));
+    }
+
+    private NoteCollectionEntity requireCollection(UUID userId, UUID collectionId) {
+        return collectionRepository.findByIdAndUserId(collectionId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Collection not found."));
+    }
+
+    private String normalizeQuery(String q) {
+        return q == null ? "" : q.trim();
+    }
+
+    private Pageable notePageable(String sort, int page, int size) {
+        String sortKey = (sort == null || sort.isBlank()) ? "updated_desc" : sort;
+        Sort s = switch (sortKey) {
+            case "updated_asc" -> Sort.by(Sort.Direction.ASC, "updatedAt");
+            case "created_desc" -> Sort.by(Sort.Direction.DESC, "createdAt");
+            case "created_asc" -> Sort.by(Sort.Direction.ASC, "createdAt");
+            case "title_asc" -> Sort.by(Sort.Direction.ASC, "title").and(Sort.by(Sort.Direction.DESC, "updatedAt"));
+            default -> Sort.by(Sort.Direction.DESC, "updatedAt");
+        };
+        return PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), s);
+    }
+
     public NoteDto getNote(UUID userId, UUID noteId) {
         return toDto(requireOwnedNote(userId, noteId));
     }
@@ -180,6 +228,9 @@ public class NoteService {
         note.setTitle(normalizeTitle(request.title()));
         note.setContent(normalizeContent(request.content()));
         note.setContentFormat("JSON");
+        if (request.collectionId() != null) {
+            note.setCollection(requireCollection(userId, request.collectionId()));
+        }
 
         if (sourceType == NoteSourceType.VIDEO) {
             if (request.videoId() == null) {
@@ -557,6 +608,7 @@ public class NoteService {
                 note.getContentFormat(),
                 note.getVersion() == null ? 0 : note.getVersion(),
                 note.getPosition(),
+                note.getCollection() == null ? null : note.getCollection().getId(),
                 note.getCreatedAt(),
                 note.getUpdatedAt(),
                 toSource(note)
@@ -571,6 +623,7 @@ public class NoteService {
                 note.getContentFormat(),
                 note.getVersion() == null ? 0 : note.getVersion(),
                 note.getPosition(),
+                note.getCollection() == null ? null : note.getCollection().getId(),
                 note.getCreatedAt(),
                 note.getUpdatedAt(),
                 toSource(note)

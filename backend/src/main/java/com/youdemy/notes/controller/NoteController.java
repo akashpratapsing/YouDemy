@@ -3,6 +3,7 @@ package com.youdemy.notes.controller;
 import com.youdemy.common.ApiResponse;
 import com.youdemy.common.PagedResponse;
 import com.youdemy.notes.dto.CreateNoteRequest;
+import com.youdemy.notes.dto.MoveNoteRequest;
 import com.youdemy.notes.dto.NoteDto;
 import com.youdemy.notes.dto.NoteGroupDto;
 import com.youdemy.notes.dto.NoteSummaryDto;
@@ -86,6 +87,14 @@ public class NoteController {
     public ApiResponse<Void> delete(@PathVariable UUID noteId) {
         noteService.deleteNote(userService.currentUserId(), noteId);
         return ApiResponse.ok(null, "Note deleted.");
+    }
+
+    @PatchMapping("/{noteId}/collection")
+    public ApiResponse<NoteDto> moveToCollection(@PathVariable UUID noteId,
+                                                  @Valid @RequestBody MoveNoteRequest request) {
+        return ApiResponse.ok(
+                noteService.moveNoteToCollection(userService.currentUserId(), noteId, request.collectionId()),
+                request.collectionId() == null ? "Note removed from its collection." : "Note moved.");
     }
 
     @PatchMapping("/{noteId}/source")

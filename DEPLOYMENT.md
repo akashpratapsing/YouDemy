@@ -25,10 +25,10 @@ Set these environment variables in the dashboard (use `.env.example` as the temp
 | `YOUTUBE_API_KEY` | Required for importing new playlists. Existing cached playlists still open without it. |
 | `APP_CORS_ALLOWED_ORIGINS` | Comma-separated frontend origin(s), e.g. `https://youdemy-frontend.onrender.com`. |
 
-On the first start, Flyway applies `V1`, `V2`, and `V3`. A successful startup log ends with:
+On the first start, Flyway applies `V1`–`V6` (existing databases at `v5` only apply `V6`). A successful startup log ends with:
 
 ```text
-Successfully applied ... migration ... now at version v3
+Successfully applied ... migration ... now at version v6
 ```
 
 ## 2. Frontend service (Render)
@@ -46,7 +46,7 @@ Successfully applied ... migration ... now at version v3
 ## 3. Deploy order
 
 1. Deploy the backend first.
-2. Wait until `/actuator/health` returns `UP` and the Flyway log reports version `v3`.
+2. Wait until `/actuator/health` returns `UP` and the Flyway log reports version `v6`.
 3. Deploy the frontend with `VITE_API_BASE_URL` pointing to that backend.
 4. Sign in and open `/notes`; existing video notes appear there with their source labels.
 
@@ -64,10 +64,10 @@ Legacy notes should appear as `VIDEO` with non-empty titles and source snapshots
 
 ## 5. Current verification status
 
-- **2026-12-20:** Flyway migrations V1–V3 applied to the Layerbase database; schema is at `v3`.
+- **2026-12-20:** Flyway migrations V1–V5 applied to the Layerbase database; V6 will apply on the next backend startup.
 - **2026-12-20:** all 7 pre-existing video notes were backfilled as `VIDEO` notes with source snapshots.
-- Backend tests: 28 run, 0 failures, 1 skipped (Docker-only migration test).
-- Frontend typecheck, 23 tests, and production build pass.
+- Backend tests: 40 run, 0 failures, 2 skipped (Docker-only migration test).
+- Frontend typecheck, 30 tests, and production build pass.
 - Local Docker runtime and live YouTube import with a real API key remain unchecked; those require Docker/a real key in the target environment.
 
 ## 6. Troubleshooting
