@@ -24,6 +24,15 @@ const sourcePlaylist = {
   detached: false,
 };
 
+const sourceStandalone = {
+  type: 'STANDALONE',
+  playlistId: null,
+  videoId: null,
+  playlistTitle: null,
+  videoTitle: null,
+  detached: false,
+};
+
 const playlistNoteDetail = {
   id: 'note-3',
   title: 'Course outline',
@@ -52,125 +61,122 @@ const noteDetail = {
   source: sourceVideo,
 };
 
-const noteGroups = [
+const collections = [
   {
-    playlistId: 'playlist-1',
-    playlistTitle: 'Java Complete Course',
-    standalone: false,
+    id: 'java-collection',
+    parentId: null,
+    name: 'Java',
     noteCount: 2,
-    notes: [
-      {
-        id: 'note-3',
-        title: 'Course outline',
-        preview: 'Week one topics',
-        contentFormat: 'JSON',
-        version: 2,
-        position: 0,
-        createdAt: '2026-11-03T10:00:00.000Z',
-        updatedAt: '2026-11-19T10:00:00.000Z',
-        source: sourcePlaylist,
-      },
-      {
-        id: 'note-1',
-        title: 'Java basics',
-        preview: 'Remember constructors',
-        contentFormat: 'JSON',
-        version: 3,
-        position: 1,
-        createdAt: '2026-11-01T10:00:00.000Z',
-        updatedAt: '2026-11-18T10:00:00.000Z',
-        source: sourceVideo,
-      },
-    ],
-  },
-  {
-    playlistId: null,
-    playlistTitle: 'Standalone Notes',
-    standalone: true,
-    noteCount: 1,
-    notes: [
-      {
-        id: 'note-2',
-        title: 'Standalone idea',
-        preview: 'A thought worth keeping',
-        contentFormat: 'JSON',
-        version: 1,
-        position: null,
-        createdAt: '2026-11-02T10:00:00.000Z',
-        updatedAt: '2026-11-17T10:00:00.000Z',
-        source: {
-          type: 'STANDALONE',
-          playlistId: null,
-          videoId: null,
-          playlistTitle: null,
-          videoTitle: null,
-          detached: false,
-        },
-      },
-    ],
+    totalNoteCount: 2,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
   },
 ];
 
+function noteSummary(id: string, title: string, source: typeof sourceVideo | typeof sourcePlaylist | typeof sourceStandalone, collectionId: string | null = null) {
+  return {
+    id,
+    title,
+    preview: `Preview of ${title}`,
+    contentFormat: 'JSON',
+    version: 1,
+    position: null,
+    collectionId,
+    createdAt: '2026-11-01T10:00:00.000Z',
+    updatedAt: '2026-11-19T10:00:00.000Z',
+    source,
+  };
+}
+
+function paged(content: ReturnType<typeof noteSummary>[]) {
+  return { content, page: 0, size: 50, totalElements: content.length, totalPages: 1 };
+}
+
+const collectionNoteSummaries = [
+  noteSummary('note-3', 'Course outline', sourcePlaylist, 'java-collection'),
+  noteSummary('note-1', 'Java basics', sourceVideo, 'java-collection'),
+];
+const unorganizedNoteSummaries = [noteSummary('note-2', 'Standalone idea', sourceStandalone)];
+
 function mockGet() {
-  return vi.spyOn(api, 'get').mockImplementation(((url: string) => {
-    if (url === '/notes/groups') return Promise.resolve({ data: envelope(noteGroups) } as never);
+  return vi.spyOn(api, 'get').mockImplementation((((url: string, config?: { params?: Record<string, unknown> }) => {
+    if (url === '/note-collections') return Promise.resolve({ data: envelope(collections) } as never);
+    if (url === '/note-collections/java-collection/notes') {
+      return Promise.resolve({ data: envelope(paged(collectionNoteSummaries)) } as never);
+    }
+    if (url === '/note-collections/unorganized/notes') {
+      return Promise.resolve({ data: envelope(paged(unorganizedNoteSummaries)) } as never);
+    }
+    if (url === '/notes' && config?.params?.q) {
+      return Promise.resolve({ data: envelope(paged([...collectionNoteSummaries, ...unorganizedNoteSummaries])) } as never);
+    }
     if (url === '/notes/note-1') return Promise.resolve({ data: envelope(noteDetail) } as never);
     if (url === '/notes/note-3') return Promise.resolve({ data: envelope(playlistNoteDetail) } as never);
     return Promise.reject(new Error(`Unexpected GET ${url}`));
-  }) as never);
+  }) as never));
 }
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('notes dashboard', () => {
-  it('lists notes with source labels and filters by type', async () => {
-    const get = mockGet();
+describe('notes page (collections only)', () => {
+  it('opens directly in Collections view with no view switcher or playlist filters', async () => {
+    mockGet();
     renderRoute(<NotesPage />, { route: '/notes', path: '/notes' });
-    const userEventSetup = userEvent.setup();
 
-    expect(await screen.findByText('Java basics')).toBeInTheDocument();
-    expect(screen.getByText('Standalone idea')).toBeInTheDocument();
-    expect(screen.getByText('Video note')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Unorganized Notes' })).toBeInTheDocument();
+    expect(await screen.findByText('Standalone idea')).toBeInTheDocument();
+    expect(screen.getByRole('treeitem', { name: /Java/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Notes view')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Sort notes')).not.toBeInTheDocument();
+    expect(screen.queryByText('By playlist')).not.toBeInTheDocument();
+  });
+
+  it('does not restore the By playlist view from a legacy URL', async () => {
+    mockGet();
+    renderRoute(<NotesPage />, { route: '/notes?view=playlists', path: '/notes' });
+
+    expect(await screen.findByRole('heading', { name: 'Unorganized Notes' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Notes view')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByText('Standalone Notes')).not.toBeInTheDocument();
+  });
+
+  it('keeps existing playlist and video notes accessible in their collection', async () => {
+    mockGet();
+    renderRoute(<NotesPage />, { route: '/notes', path: '/notes' });
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole('treeitem', { name: /Java/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('treeitem', { name: /Java/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Java' })).toBeInTheDocument();
+    expect(screen.getByText('Course outline')).toBeInTheDocument();
+    expect(screen.getByText('Java basics')).toBeInTheDocument();
     expect(screen.getByText('Playlist note')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Java Complete Course' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Standalone Notes' })).toBeInTheDocument();
-    expect(screen.getByText('2 notes')).toBeInTheDocument();
-    expect(screen.getByText('1 note')).toBeInTheDocument();
-    expect(screen.getAllByText('Standalone').length).toBeGreaterThan(0);
-
-    await userEventSetup.click(screen.getByRole('tab', { name: 'Standalone' }));
-    await waitFor(() => {
-      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes/groups');
-      const params = call?.[1]?.params as Record<string, unknown> | undefined;
-      expect(params?.filter).toBe('standalone');
-    });
-
-    await userEventSetup.click(screen.getByRole('tab', { name: 'Playlist' }));
-    await waitFor(() => {
-      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes/groups');
-      const params = call?.[1]?.params as Record<string, unknown> | undefined;
-      expect(params?.filter).toBe('playlist');
-    });
+    expect(screen.getByText('Video note')).toBeInTheDocument();
+    expect(screen.getByText('Playlist: Java Complete Course')).toBeInTheDocument();
   });
 
   it('debounces search into the notes query', async () => {
     const get = mockGet();
     renderRoute(<NotesPage />, { route: '/notes', path: '/notes' });
-    const userEventSetup = userEvent.setup();
+    const user = userEvent.setup();
 
-    expect(await screen.findByText('Java basics')).toBeInTheDocument();
-    await userEventSetup.type(screen.getByLabelText('Search notes'), 'constructors');
+    expect(await screen.findByRole('heading', { name: 'Unorganized Notes' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search notes'), 'constructors');
 
     await waitFor(() => {
-      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes/groups');
+      const call = [...get.mock.calls].reverse().find(([url]) => url === '/notes');
       const params = call?.[1]?.params as Record<string, unknown> | undefined;
       expect(params?.q).toBe('constructors');
     }, { timeout: 3000 });
+    expect(await screen.findByRole('heading', { name: 'Search results' })).toBeInTheDocument();
   });
 
-  it('creates a standalone note and opens it', async () => {
+  it('creates a standalone note from Collections view and opens it', async () => {
     mockGet();
     const post = vi.spyOn(api, 'post').mockResolvedValue({
       data: envelope({ ...noteDetail, id: 'new-note', title: 'Untitled note' }),
@@ -181,10 +187,10 @@ describe('notes dashboard', () => {
       path: '/notes',
       routes: [{ path: '/notes/:noteId', element: <div>Editor for new-note</div> }],
     });
-    const userEventSetup = userEvent.setup();
+    const user = userEvent.setup();
 
-    expect(await screen.findByText('Java basics')).toBeInTheDocument();
-    await userEventSetup.click(screen.getAllByRole('button', { name: /new note/i })[0]);
+    expect(await screen.findByRole('heading', { name: 'Unorganized Notes' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /new note/i }));
 
     expect(await screen.findByText('Editor for new-note')).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith('/notes', expect.objectContaining({ sourceType: 'STANDALONE' }));
@@ -206,14 +212,14 @@ describe('note editor page', () => {
     } as never);
 
     renderRoute(<NoteEditorPage />, { route: '/notes/note-1', path: '/notes/:noteId' });
-    const userEventSetup = userEvent.setup();
+    const user = userEvent.setup();
 
     expect(await screen.findByDisplayValue('Java basics')).toBeInTheDocument();
     expect(screen.getByText('Video note')).toBeInTheDocument();
 
     const titleInput = screen.getByLabelText('Note title');
-    await userEventSetup.clear(titleInput);
-    await userEventSetup.type(titleInput, 'Java basics revised');
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Java basics revised');
 
     await waitFor(() => {
       expect(put).toHaveBeenCalledWith('/notes/note-1', expect.objectContaining({
@@ -223,7 +229,7 @@ describe('note editor page', () => {
     }, { timeout: 3000 });
     expect(await screen.findByText('Saved')).toBeInTheDocument();
 
-    await userEventSetup.click(screen.getByRole('button', { name: /detach/i }));
+    await user.click(screen.getByRole('button', { name: /detach/i }));
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/notes/note-1/source'));
     expect(await screen.findByText('Detached video note')).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith('/notes/note-1');
@@ -236,13 +242,13 @@ describe('note editor page', () => {
     } as never);
 
     renderRoute(<NoteEditorPage />, { route: '/notes/note-3', path: '/notes/:noteId' });
-    const userEventSetup = userEvent.setup();
+    const user = userEvent.setup();
 
     expect(await screen.findByDisplayValue('Course outline')).toBeInTheDocument();
     expect(screen.getByText('Playlist note')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /open playlist/i })).toHaveAttribute('href', '/playlists/playlist-1');
 
-    await userEventSetup.click(screen.getByRole('button', { name: /detach/i }));
+    await user.click(screen.getByRole('button', { name: /detach/i }));
 
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/notes/note-3/source'));
     expect(get).toHaveBeenCalledWith('/notes/note-3');
@@ -258,10 +264,10 @@ describe('note editor page', () => {
       path: '/notes/:noteId',
       routes: [{ path: '/notes', element: <div>Notes dashboard</div> }],
     });
-    const userEventSetup = userEvent.setup();
+    const user = userEvent.setup();
 
     expect(await screen.findByDisplayValue('Java basics')).toBeInTheDocument();
-    await userEventSetup.click(screen.getByRole('button', { name: /delete/i }));
+    await user.click(screen.getByRole('button', { name: /delete/i }));
 
     expect(await screen.findByText('Notes dashboard')).toBeInTheDocument();
     expect(del).toHaveBeenCalledWith('/notes/note-1');

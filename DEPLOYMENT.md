@@ -67,7 +67,7 @@ Legacy notes should appear as `VIDEO` with non-empty titles and source snapshots
 - **2026-12-20:** Flyway migrations V1–V5 applied to the Layerbase database; all 7 pre-existing video notes were backfilled as `VIDEO` notes with source snapshots.
 - **2026-12-22:** Flyway `v6` confirmed applied on Layerbase (`note_collections` V6 columns present). V6 and V7 were also executed in a rolled-back dry run: 6 existing user playlists produced 6 auto root collections and all 6 existing playlist video notes were associated with the `Spring Boot Full Course 2026` collection, while the pre-existing `JAVA` collection and its standalone note remained untouched. V7 is committed/pushed in `fc154c7` and will be recorded by Flyway on the next backend startup.
 - Backend tests: 48 run, 0 failures, 0 errors, 4 skipped (Docker-only migration tests).
-- Frontend typecheck, 30 tests, and production build pass.
+- Frontend typecheck, 32 tests, and production build pass.
 - Local Docker runtime and live YouTube import with a real API key remain unchecked; those require Docker/a real key in the target environment.
 
 ## 6. Troubleshooting

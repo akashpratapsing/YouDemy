@@ -2,7 +2,7 @@
 
 ## Current development objective
 
-Finish the V7 **automatic per-playlist root Note Collections** rollout by applying migration `V7__auto_playlist_collections.sql` to the configured Layerbase PostgreSQL database and verifying the resulting data. The feature is implemented, locally verified, committed, and pushed in `fc154c7` (2026-12-22); only database rollout and verification remain.
+Finish the V7 **automatic per-playlist root Note Collections** rollout by applying migration `V7__auto_playlist_collections.sql` to the configured Layerbase PostgreSQL database and verifying the resulting data. The feature is implemented, locally verified, committed, and pushed in `fc154c7` (latest HEAD `82a7dcb`, 2026-12-22); only database rollout and verification remain (alongside committing the uncommitted Collections-only `/notes` UI simplification).
 
 This objective follows directly from `DEPLOYMENT.md` (Flyway V7 to be applied on the next backend startup) and `CURRENT_STATUS.md` (Layerbase at `v6`).
 
@@ -69,7 +69,7 @@ No new application code is required. The task is to preserve and roll out the ex
 
 - [x] All V7 files and the agent documentation are committed to `main` and pushed as `fc154c7` (no secrets or local DB files committed).
 - [x] Backend: 48 tests run, 0 failures, 0 errors (4 Docker-only skips); `./mvnw.cmd package` succeeds.
-- [x] Frontend: 30 tests passed, `npm run typecheck` and `npm run build` succeed.
+- [x] Frontend: 32 tests passed, `npm run typecheck` and `npm run build` succeed.
 - [ ] Layerbase Flyway history shows `v7` applied successfully with identical checksums for V1–V6.
 - [ ] Live DB verification matches the earlier rolled-back dry-run result (6 auto collections, 6 associated playlist notes, `JAVA` collection and standalone note untouched, no duplicate notes or collections).
 - [ ] `CURRENT_STATUS.md` and `DEPLOYMENT.md` updated to reflect V7 as applied.

@@ -89,7 +89,7 @@ afterEach(() => {
 describe('collection explorer', () => {
   it('shows nested collections and keeps selection and back navigation working', async () => {
     const get = mockGet();
-    renderRoute(<NotesPage />, { route: '/notes?view=collections', path: '/notes' });
+    renderRoute(<NotesPage />, { route: '/notes', path: '/notes' });
     const user = userEvent.setup();
 
     expect(await screen.findByRole('heading', { name: 'Unorganized Notes' })).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe('collection explorer', () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({
       data: envelope({ ...collections[0], id: 'sql-collection', name: 'SQL' }),
     } as never);
-    renderRoute(<NotesPage />, { route: '/notes?view=collections', path: '/notes' });
+    renderRoute(<NotesPage />, { route: '/notes', path: '/notes' });
     const user = userEvent.setup();
 
     expect(await screen.findByRole('treeitem', { name: /Java/ })).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe('collection explorer', () => {
 
   it('searches collection names and notes across the whole tree', async () => {
     const get = mockGet();
-    renderRoute(<NotesPage />, { route: '/notes?view=collections', path: '/notes' });
+    renderRoute(<NotesPage />, { route: '/notes', path: '/notes' });
     const user = userEvent.setup();
 
     expect(await screen.findByRole('treeitem', { name: /Java/ })).toBeInTheDocument();

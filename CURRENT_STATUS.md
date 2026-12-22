@@ -4,15 +4,15 @@ Verified against the source tree, test runs, and the configured Layerbase Postgr
 
 ## Development stage
 
-Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections) with **automatic per-playlist root collections committed and pushed, awaiting database rollout**. Latest commit: `fc154c7 feat: auto-create per-playlist root note collections (V7) and add agent docs` (2026-12-22) on `main`, pushed to `origin/main`; working tree is clean.
+Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections) with **automatic per-playlist root collections committed and pushed, awaiting database rollout**. Latest commit: `82a7dcb docs: reflect V7 commit and push status` (following V7 implementation `fc154c7`, 2026-12-22) on `main`, pushed to `origin/main`. An uncommitted frontend change simplifies `/notes` to the Collections view only.
 
 ## Completed features (verified in source)
 
 - **Auth**: register, login, `/api/auth/me`; BCrypt, stateless Spring Security, HS384 JWT, per-user isolation via `UserService.currentUserId()` and `PlaylistAccessService`.
 - **Playlists & YouTube integration**: URL parsing, Data API v3 metadata/videos/durations with retry and pagination, shared `playlists`/`videos` rows, per-user `user_playlists`, per-YouTube-ID import lock, duplicate import handling, manual resync, library removal, last-watched/resume.
 - **Progress & dashboard**: idempotent complete/uncomplete, progress summary, stats, continue-learning, recently watched, completed activity.
-- **Independent notes**: `STANDALONE`/`PLAYLIST`/`VIDEO` sources, structured TipTap/ProseMirror JSON plus legacy HTML, `@Version` optimistic locking (409 on stale write), source snapshots, detach, delete, search/filter/sort/pagination, grouped-by-playlist view (`GET /api/notes/groups`), playlist-scoped ordering and reorder.
-- **Hierarchical note collections (V6, committed)**: user-owned tree, unlimited nesting, case-insensitive unique sibling names, cycle prevention in service and PostgreSQL trigger, note assign/move/unassign, safe deletion (reparent direct children, unassign direct notes, never delete notes), Collections explorer in `frontend/src/components/notes/CollectionExplorer.tsx` with breadcrumbs/search, `/notes` defaults to grouped-by-playlist and `?view=collections&collection=<uuid>` selects a collection.
+- **Independent notes**: `STANDALONE`/`PLAYLIST`/`VIDEO` sources, structured TipTap/ProseMirror JSON plus legacy HTML, `@Version` optimistic locking (409 on stale write), source snapshots, detach, delete, search/filter/sort/pagination (`GET /api/notes/groups` remains on the API), playlist-scoped ordering and reorder.
+- **Hierarchical note collections (V6, committed)**: user-owned tree, unlimited nesting, case-insensitive unique sibling names, cycle prevention in service and PostgreSQL trigger, note assign/move/unassign, safe deletion (reparent direct children, unassign direct notes, never delete notes), Collections explorer in `frontend/src/components/notes/CollectionExplorer.tsx` with breadcrumbs/search. `/notes` always opens the Collections explorer (By playlist view removed); `?view=collections&collection=<uuid>` remains supported for existing links.
 - **Automatic playlist collections (V7, committed & pushed in `fc154c7`)**: one stable root collection per `(user_id, playlist_id)` via `NoteCollectionService.ensurePlaylistCollection`; import/re-import/resync create or reuse it; resync syncs its name unless `name_customized = true` (set by explicit collection rename); `NoteService.createNote` and `saveVideoNote` auto-assign new playlist/video notes when no collection was chosen, while standalone notes stay unorganized and explicit `collectionId`/`PATCH /api/notes/{id}/collection` win; removing a playlist preserves collections, nested folders, and notes, and re-import reuses the same collection ID; V7 migration backfills existing playlists and unorganized playlist notes.
 - **Frontend/infra**: responsive dashboard/library/learning/notes/settings pages, light/dark theme, TanStack Query hooks, Axios token/error handling, lazy routes, Dockerfiles, Nginx SPA fallback, Compose, `.env.example`, file-backed H2 `local` profile.
 
@@ -50,7 +50,7 @@ Backend (`cd backend && ./mvnw.cmd test`): **48 tests run, 0 failures, 0 errors,
 - `AuthIntegrationTest` 5, `DatabaseUrlEnvironmentPostProcessorTest` 7, `EnvFileImportTest` 1, `NoteCollectionIntegrationTest` 6, `NotesIntegrationTest` 9, `PlaylistCollectionIntegrationTest` 6, `PlaylistIntegrationTest` 7, `YouTubeUrlParserTest` 3.
 - `./mvnw.cmd package` passed previously with the same results.
 
-Frontend (`cd frontend && npm run -s test -- --run`, `npm run -s typecheck`, `npm run -s build`): **30 tests passed across 7 files**, TypeScript check and production build succeed (React Router future-flag warnings in test stderr only).
+Frontend (`cd frontend && npm run -s test -- --run`, `npm run -s typecheck`, `npm run -s build`): **32 tests passed across 7 files** (after the collections-only Notes page change), TypeScript check and production build succeed (React Router future-flag warnings in test stderr only).
 
 ## Database and migration status
 
@@ -77,6 +77,6 @@ Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_
 
 ## Unfinished work / rollout
 
-Working tree is clean as of 2026-12-22; all V7 code, tests, migration, and the five agent documentation files are committed in `fc154c7` and pushed to `origin/main`.
+V7 code, tests, migration, and the five agent documentation files are committed in `fc154c7` and pushed to `origin/main`. The working tree currently contains the uncommitted collections-only Notes page change (`frontend/src/pages/NotesPage.tsx`, `NoteEditorPage.tsx`, `hooks/useApi.ts`, two test files, and documentation updates).
 
-Remaining work is deployment and verification against the live database (V7 not yet recorded by Flyway, Docker-only tests skipped, Compose/live YouTube/Render checks pending). See `NEXT_TASK.md` for the recommended next action.
+Remaining work is committing/pushing that UI simplification (with user confirmation) and deployment/verification against the live database (V7 not yet recorded by Flyway, Docker-only tests skipped, Compose/live YouTube/Render checks pending). See `NEXT_TASK.md` for the recommended next action.

@@ -82,7 +82,7 @@ docs at root: README.md, DEPLOYMENT.md, PROGRESS.md, AGENTS.md, CURRENT_STATUS.m
 - Use `useApi.ts` hooks rather than raw `api` calls in components; add cache invalidations to mutations that affect other views.
 - Handle loading, error (with Retry), and empty states. Show server messages with `getErrorMessage` and `toast`.
 - For rich text, store structured TipTap/ProseMirror JSON (`contentFormat: 'JSON'`); render legacy `HTML` safely. Notes autosave with debounce and send the current `version` for conflict detection; never silently overwrite a 409.
-- Keep `?view=collections&collection=<uuid>` URL state in the Collections explorer; `/notes` defaults to grouped-by-playlist view.
+- `/notes` always opens the Collections explorer; there is no view switcher or grouped-by-playlist UI. `?view=collections&collection=<uuid>` URL state is retained for existing links, with `collection` selecting the active collection.
 - Verify with `npm run typecheck`, `npm test`, and `npm run build`.
 
 ## 8. Database conventions and relationships

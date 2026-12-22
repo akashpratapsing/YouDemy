@@ -2,6 +2,14 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
+## Unreleased (uncommitted, verified 2026-12-22)
+
+### Changed — Notes page opens only in Collections view
+- Removed the "By playlist" view option, view-selection dropdown, grouped-by-playlist filters/sort, and their obsolete state/handlers from `frontend/src/pages/NotesPage.tsx`; `/notes` now always renders `CollectionExplorer` with the existing search input.
+- Simplified `NoteEditorPage` back navigation to always return to the Collections view, and removed the now-unused `useNoteGroups` hook and cache key from `frontend/src/hooks/useApi.ts`.
+- Backend endpoints (`GET /api/notes/groups`), notes, playlists, and schema/migrations are unchanged; existing playlist/video notes remain accessible through their collections.
+- Updated frontend tests for the collections-only page (32 passed), typecheck, and build, plus agent docs.
+
 ## 2026-12-22
 
 ### Added — Automatic playlist collections (`fc154c7`, pushed to `origin/main`)

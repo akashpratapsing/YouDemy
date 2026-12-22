@@ -27,9 +27,9 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 | 6 – Main Frontend | Complete | Dashboard, library, import dialog, two-panel learning page, YouTube IFrame player, search/filters/sorting, recent/completed/settings, dark mode, lazy-loaded routes. |
 | 7 – Dashboard / UX | Complete | Continue-learning cards, stats, recent activity, skeleton/empty/error states, toast feedback, responsive layouts. |
 | 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Playlist/Video/Recently Updated filters, search, sort, pagination, standalone + playlist notes, video notes with parent playlist context, structured JSON editor, autosave states, detach, delete, ownership validation, V3/V4 migration/backfill. |
-| 9 – Testing | Complete | 48 backend tests (4 Docker-dependent skips), 30 frontend tests, TypeScript check and production build pass. |
+| 9 – Testing | Complete | 48 backend tests (4 Docker-dependent skips), 32 frontend tests, TypeScript check and production build pass. |
 | 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V6 applied and verified on Layerbase; V7 verified by rolled-back dry run and pending Flyway recording on next startup. |
-| 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, collection explorer with breadcrumbs, search, and preserved playlist dashboard view. |
+| 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, and Collections-only `/notes` explorer with breadcrumbs and search. |
 | 12 – Automatic Playlist Collections | Complete | One stable root collection per `(user_id, playlist_id)`, automatic assignment for playlist notes, resync name sync unless user customized, preservation on playlist removal, V7 backfill for existing playlists/notes, and per-user isolation. |
 
 ## Implemented Features
@@ -114,11 +114,11 @@ Command (from `backend/`): `.\mvnw.cmd test`
 
 Commands (from `frontend/`): `npm test`, `npm run typecheck`, `npm run build`
 
-- **30 tests passed** across 7 test files
+- **32 tests passed** across 7 test files
 - `auth.test.tsx`: 5 passed
 - `learning.test.tsx`: 6 passed
 - `notes.test.tsx`: 3 passed (JSON autosave, retry, conflict indicator)
-- `notesDashboard.test.tsx`: 6 passed (filters, debounced search, create, title autosave/detach, delete)
+- `notesDashboard.test.tsx`: 8 passed (collections-only notes page, debounced search, create, title autosave/detach, delete)
 - `noteCollections.test.tsx`: 3 passed
 - `playlistNotes.test.tsx`: 3 passed
 - `playlists.test.tsx`: 4 passed

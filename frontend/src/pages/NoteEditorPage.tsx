@@ -29,11 +29,8 @@ export function NoteEditorPage() {
   const { noteId } = useParams<{ noteId: string }>();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const inCollectionsView = params.get('view') === 'collections';
   const collectionId = params.get('collection');
-  const backTarget = inCollectionsView
-    ? `/notes?view=collections${collectionId ? `&collection=${encodeURIComponent(collectionId)}` : ''}`
-    : '/notes?view=playlists';
+  const backTarget = `/notes?view=collections${collectionId ? `&collection=${encodeURIComponent(collectionId)}` : ''}`;
   const { data: note, isLoading, isError, refetch } = useNoteDetail(noteId);
   const { mutateAsync: updateNote } = useUpdateNote();
   const { mutateAsync: detachNote, isPending: isDetaching } = useDetachNote();

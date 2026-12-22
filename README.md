@@ -23,7 +23,7 @@ The project is a production-oriented monorepo:
 - Private, versioned rich-text notes with optimistic stale-write protection and debounced autosave
 
 ### Independent notes
-- Dedicated `/notes` dashboard with All, Standalone, Playlist, Video, and Recently Updated filters, search, sorting, and pagination
+- Dedicated `/notes` Collections explorer with search, nested folders, and unorganized/collection views
 - Standalone notes, playlist notes, and video notes live in one place; removing a playlist or video never deletes a note
 - Playlist notes can be created directly from a playlist; video notes keep their parent playlist association and appear in playlist/global views
 - Structured TipTap/ProseMirror JSON editor with legacy HTML support, debounced autosave, and saved/saving/error/retry/conflict states
@@ -304,9 +304,9 @@ npm run typecheck
 npm run build
 ```
 
-Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, the notes dashboard/editor (filters, search, create, title autosave, detach, delete), playlist notes, the nested collections explorer, and loading/error states.
+Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, the collections-only notes page and editor (search, create, title autosave, detach, delete), playlist notes, the nested collections explorer, and loading/error states.
 
-Current result: **30 tests passed**, TypeScript check and production build succeed.
+Current result: **32 tests passed**, TypeScript check and production build succeed.
 
 ---
 
@@ -389,7 +389,7 @@ Indexes cover user lookups, playlist/video ownership, progress aggregation, note
 - **Import locking:** a per-playlist `ReentrantLock` surrounds a `TransactionTemplate`, so two concurrent imports cannot create duplicate metadata.
 - **Optimistic notes:** the backend rejects stale `version` values with HTTP 409, and the frontend sequences autosaves so an older response cannot overwrite a newer one.
 - **Independent notes:** notes own their lifecycle. `video_id` and `source_playlist_id` are nullable with `ON DELETE SET NULL`; V3 backfilled legacy video notes, and V4 keeps playlist associations/snapshots so video notes and playlist notes can be listed by playlist while remaining independent.
-- **Collections are organizational only:** `notes.collection_id` does not change `source_type`, video/playlist links, snapshots, detach behavior, or playlist-scoped `position`. The dashboard keeps the original grouped-by-playlist view and adds a separate Collections explorer.
+- **Collections are organizational only:** `notes.collection_id` does not change `source_type`, video/playlist links, snapshots, detach behavior, or playlist-scoped `position`. The Notes page opens directly into the Collections explorer; the former grouped-by-playlist UI was removed (`GET /api/notes/groups` remains on the API).
 - **Automatic playlist collections:** importing/re-importing a playlist creates or reuses one root collection linked to `(user_id, playlist_id)`; resync renames it only while `name_customized = false`, and explicit collection rename sets that flag. Playlist notes default into this collection, standalone notes stay unorganized unless assigned, and removing a playlist leaves its collections, nested folders, and notes intact.
 - **Ownership first:** access checks run before returning playlist, video, progress, or note data; another user's resources return 404 rather than leaking existence.
 
