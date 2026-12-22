@@ -4,7 +4,7 @@ Verified against the source tree, test runs, and the configured Layerbase Postgr
 
 ## Development stage
 
-Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections) with **automatic per-playlist root collections in final verification / rollout**. Latest commit: `f3649b1 feat: add hierarchical note collections` (2026-12-21) on `main`. The V7 automatic-playlist-collection implementation is **written and tested locally but uncommitted** in the working tree.
+Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections) with **automatic per-playlist root collections committed and pushed, awaiting database rollout**. Latest commit: `fc154c7 feat: auto-create per-playlist root note collections (V7) and add agent docs` (2026-12-22) on `main`, pushed to `origin/main`; working tree is clean.
 
 ## Completed features (verified in source)
 
@@ -13,12 +13,12 @@ Feature-complete learning tracker (playlists, progress, independent notes, hiera
 - **Progress & dashboard**: idempotent complete/uncomplete, progress summary, stats, continue-learning, recently watched, completed activity.
 - **Independent notes**: `STANDALONE`/`PLAYLIST`/`VIDEO` sources, structured TipTap/ProseMirror JSON plus legacy HTML, `@Version` optimistic locking (409 on stale write), source snapshots, detach, delete, search/filter/sort/pagination, grouped-by-playlist view (`GET /api/notes/groups`), playlist-scoped ordering and reorder.
 - **Hierarchical note collections (V6, committed)**: user-owned tree, unlimited nesting, case-insensitive unique sibling names, cycle prevention in service and PostgreSQL trigger, note assign/move/unassign, safe deletion (reparent direct children, unassign direct notes, never delete notes), Collections explorer in `frontend/src/components/notes/CollectionExplorer.tsx` with breadcrumbs/search, `/notes` defaults to grouped-by-playlist and `?view=collections&collection=<uuid>` selects a collection.
-- **Automatic playlist collections (V7, uncommitted)**: one stable root collection per `(user_id, playlist_id)` via `NoteCollectionService.ensurePlaylistCollection`; import/re-import/resync create or reuse it; resync syncs its name unless `name_customized = true` (set by explicit collection rename); `NoteService.createNote` and `saveVideoNote` auto-assign new playlist/video notes when no collection was chosen, while standalone notes stay unorganized and explicit `collectionId`/`PATCH /api/notes/{id}/collection` win; removing a playlist preserves collections, nested folders, and notes, and re-import reuses the same collection ID; V7 migration backfills existing playlists and unorganized playlist notes.
+- **Automatic playlist collections (V7, committed & pushed in `fc154c7`)**: one stable root collection per `(user_id, playlist_id)` via `NoteCollectionService.ensurePlaylistCollection`; import/re-import/resync create or reuse it; resync syncs its name unless `name_customized = true` (set by explicit collection rename); `NoteService.createNote` and `saveVideoNote` auto-assign new playlist/video notes when no collection was chosen, while standalone notes stay unorganized and explicit `collectionId`/`PATCH /api/notes/{id}/collection` win; removing a playlist preserves collections, nested folders, and notes, and re-import reuses the same collection ID; V7 migration backfills existing playlists and unorganized playlist notes.
 - **Frontend/infra**: responsive dashboard/library/learning/notes/settings pages, light/dark theme, TanStack Query hooks, Axios token/error handling, lazy routes, Dockerfiles, Nginx SPA fallback, Compose, `.env.example`, file-backed H2 `local` profile.
 
 ## Partially implemented / unverified features
 
-- **V7 deployment**: code, migration, and new tests are present locally, but V7 is not committed, not pushed, and not applied to the configured Layerbase database. V6 is applied there (see Database status).
+- **V7 deployment**: code, migration, and new tests are committed and pushed in `fc154c7`, but V7 is not yet applied to the configured Layerbase database. V6 is applied there (see Database status).
 - **Testcontainers migration tests**: `PostgresMigrationTest` (3 tests) and `V7BackfillMigrationTest` (1 test) are written but skipped locally because Docker is unavailable; real Docker/PostgreSQL execution is not locally verified.
 - **Docker Compose stack**: `docker compose --env-file .env.example config --quiet` validates, but the stack has not been built or started here.
 - **Live YouTube import**: `YouTubeRestClient` is implemented, but live import/resync with a real API key has not been executed in this environment; tests mock `YouTubeApiClient`.
@@ -58,13 +58,13 @@ Configured Layerbase PostgreSQL (`DATABASE_URL` in gitignored `.env`, PostgreSQL
 
 V6 + V7 SQL were executed in a **rolled-back dry run** against that database on 2026-12-22: 6 existing user playlists produced 6 root auto collections, all 6 existing playlist video notes were associated with the `Spring Boot Full Course 2026` collection, and the pre-existing `JAVA` collection plus its standalone note were untouched. No changes were committed by the dry run.
 
-Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_progress.sql`, `V3__independent_notes.sql`, `V4__playlist_notes.sql`, `V5__note_ordering.sql`, `V6__note_collections.sql`, `V7__auto_playlist_collections.sql` (V7 untracked).
+Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_progress.sql`, `V3__independent_notes.sql`, `V4__playlist_notes.sql`, `V5__note_ordering.sql`, `V6__note_collections.sql`, `V7__auto_playlist_collections.sql` (V7 committed in `fc154c7`).
 
 ## Deployment status
 
 - Dockerfiles (`backend/Dockerfile`, `frontend/Dockerfile`), `frontend/nginx.conf`, and `docker-compose.yml` are committed; Render settings are documented in `DEPLOYMENT.md`.
-- The committed backend (`f3649b1`) matches V6 and can run against the Layerbase database at `v6`.
-- The **uncommitted** V7 backend code expects V7 columns (`ddl-auto: validate`), so it must be deployed with V7 Flyway migration applied (Flyway runs before Hibernate validation on startup).
+- The committed backend at `f3649b1` matches V6 and can run against the Layerbase database at `v6`.
+- The committed backend at `fc154c7` (V7) expects V7 columns (`ddl-auto: validate`), so it must be deployed with V7 Flyway migration applied (Flyway runs before Hibernate validation on startup).
 - Frontend needs no changes for V7 (collections UI already committed in `f3649b1`); Render frontend build arg `VITE_API_BASE_URL` must point to the deployed backend `/api`.
 
 ## Important implementation decisions
@@ -75,12 +75,8 @@ Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_
 - Auto collections start root-level; moving one preserves linkage and resync uses its current parent. Explicit rename (`PUT /api/note-collections/{id}`) sets `name_customized = true`; deleting the auto collection removes linkage so re-import/resync recreates one.
 - Backfill updates only `notes.collection_id` for unorganized notes whose `source_playlist_id` or `video.playlist_id` matches a `user_playlists` association; root name collisions get numeric ` (n)` suffixes.
 
-## Unfinished work / uncommitted changes
+## Unfinished work / rollout
 
-Working tree (as of 2026-12-22) has uncommitted V7 work; preserve it and do not overwrite it:
+Working tree is clean as of 2026-12-22; all V7 code, tests, migration, and the five agent documentation files are committed in `fc154c7` and pushed to `origin/main`.
 
-Modified tracked files: `DEPLOYMENT.md`, `PROGRESS.md`, `README.md`, `backend/src/main/java/com/youdemy/notes/entity/NoteCollectionEntity.java`, `NoteCollectionRepository.java`, `NoteCollectionService.java`, `NoteService.java`, `backend/src/main/java/com/youdemy/playlist/service/PlaylistImportService.java`, `PlaylistService.java`, `backend/src/test/java/com/youdemy/PostgresMigrationTest.java`.
-
-Untracked files: `backend/src/main/resources/db/migration/V7__auto_playlist_collections.sql`, `backend/src/test/java/com/youdemy/V7BackfillMigrationTest.java`, `backend/src/test/java/com/youdemy/notes/PlaylistCollectionIntegrationTest.java`, plus the five AI-agent documentation files created in this pass (`AGENTS.md`, `CURRENT_STATUS.md`, `NEXT_TASK.md`, `CHANGELOG.md`; `README.md` updated).
-
-No commit or push has been made for V7. See `NEXT_TASK.md` for the recommended next action.
+Remaining work is deployment and verification against the live database (V7 not yet recorded by Flyway, Docker-only tests skipped, Compose/live YouTube/Render checks pending). See `NEXT_TASK.md` for the recommended next action.

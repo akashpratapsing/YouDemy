@@ -1,10 +1,10 @@
 # CHANGELOG
 
-Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted. Unreleased/uncommitted work is listed separately at the top.
+Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
-## Unreleased (uncommitted working tree, verified 2026-12-22)
+## 2026-12-22
 
-### Added — Automatic playlist collections (V7)
+### Added — Automatic playlist collections (`fc154c7`, pushed to `origin/main`)
 - `backend/src/main/resources/db/migration/V7__auto_playlist_collections.sql`: adds `note_collections.playlist_id` (`ON DELETE SET NULL`), `note_collections.name_customized`, partial unique index `(user_id, playlist_id) WHERE playlist_id IS NOT NULL`, backfills one root auto collection per `user_playlists` row (numeric ` (n)` suffix on root-name collision), and assigns only unorganized notes whose `source_playlist_id` or `video.playlist_id` matches that user's playlist.
 - `NoteCollectionService.ensurePlaylistCollection(...)`: creates/reuses the stable auto collection, syncs its name on import/resync unless `name_customized = true`, and resolves sibling-name collisions.
 - `PlaylistImportService.doImport` and `PlaylistService.resync` call `ensurePlaylistCollection`; explicit `PUT /api/note-collections/{id}` rename sets `name_customized`.
@@ -64,7 +64,7 @@ Chronological record of significant changes. Dates come from Git commit history 
 - Monorepo with Java 21/Spring Boot 3.3 backend, React 18/TypeScript/Vite frontend, Flyway `V1__initial_schema.sql` (`users`, `playlists`, `videos`, `user_playlists`, `user_video_progress`, `notes`), JWT auth, YouTube Data API v3 import with shared metadata and per-playlist lock, progress tracking, dashboard, learning page, Dockerfiles, Compose, Nginx config, `.env.example`, and `README.md`.
 - Docs correction in `0c8e5a6` (backend test count and local profile configuration).
 
-## 2026-12-22 (verification events, no application commit)
+### Verified — Layerbase database (verification events, no application commit)
 
 - Flyway `v6` confirmed applied on Layerbase (`note_collections` V6 columns present, 7 notes, 6 `user_playlists`).
 - V6 + V7 SQL executed in a rolled-back dry run against Layerbase: 6 auto root collections and 6 associated playlist video notes, with the pre-existing `JAVA` collection and standalone note untouched. No production data was changed.
@@ -73,4 +73,4 @@ Chronological record of significant changes. Dates come from Git commit history 
 ## Breaking changes
 
 - None in the API response envelope or public endpoint contracts. Database schema changes across V2–V7 are additive/backfilled; V3 relaxes `notes.video_id` to nullable and drops the `(user_id, video_id)` unique constraint in favor of a partial unique index, while preserving note rows.
-- **Operational note**: deploying the uncommitted V7 backend requires Flyway to apply V7 before Hibernate `ddl-auto: validate`; running that build against a database still at `v6` with Flyway disabled will fail validation on `note_collections.playlist_id` / `name_customized`.
+- **Operational note**: deploying the V7 backend (`fc154c7`) requires Flyway to apply V7 before Hibernate `ddl-auto: validate`; running that build against a database still at `v6` with Flyway disabled will fail validation on `note_collections.playlist_id` / `name_customized`.

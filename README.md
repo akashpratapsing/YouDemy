@@ -406,7 +406,7 @@ See `DEPLOYMENT.md` for the full step-by-step guide. Key settings:
 
 Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On backend start, Flyway applies V1–V7; startup logs should report `now at version v7`.
 
-Verified on 2026-12-22: migrations V1–V6 are recorded in the Layerbase database (`flyway_schema_history` at `v6`); V6 and V7 SQL were also executed in a rolled-back dry run against it, creating 6 auto playlist collections and associating all 6 existing playlist video notes while preserving the existing `JAVA` collection and standalone note. V7 must be applied on the next backend startup before the uncommitted V7 backend code can pass schema validation. Docker/Testcontainers is unavailable locally, so the Testcontainers migration tests are skipped.
+Verified on 2026-12-22: migrations V1–V6 are recorded in the Layerbase database (`flyway_schema_history` at `v6`); V6 and V7 SQL were also executed in a rolled-back dry run against it, creating 6 auto playlist collections and associating all 6 existing playlist video notes while preserving the existing `JAVA` collection and standalone note. V7 (committed in `fc154c7`) must be applied on the next backend startup before the V7 backend code can pass schema validation. Docker/Testcontainers is unavailable locally, so the Testcontainers migration tests are skipped.
 
 ---
 

@@ -133,7 +133,7 @@ Commands (from `frontend/`): `npm test`, `npm run typecheck`, `npm run build`
 - [x] V6/V7 executed in a rolled-back dry run against Layerbase PostgreSQL: 6 auto playlist collections and 6 associated playlist notes, preserving the `JAVA` collection and standalone note.
 - [x] Notes ownership, detach, playlist-removal preservation, and 409 conflict coverage added.
 - [x] README, `.env.example`, and `DEPLOYMENT.md` updated for notes/deployment.
-- [ ] Git changes staged/committed and pushed after final regression pass (pending user confirmation).
+- [x] V7 code, migration, tests, and agent docs committed and pushed as `fc154c7` (2026-12-22).
 - [ ] Docker Compose build/startup verified (blocked: no Docker daemon).
 - [ ] Live YouTube import verified with a real API key.
 - [ ] Render dashboard settings applied and service redeployed by owner.
