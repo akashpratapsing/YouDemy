@@ -1,5 +1,6 @@
 package com.youdemy.playlist.service;
 
+import com.youdemy.notes.service.NoteCollectionService;
 import com.youdemy.playlist.dto.ImportPlaylistResponse;
 import com.youdemy.playlist.dto.PlaylistSummaryDto;
 import com.youdemy.playlist.entity.PlaylistEntity;
@@ -38,6 +39,7 @@ public class PlaylistImportService {
     private final VideoRepository videoRepository;
     private final UserRepository userRepository;
     private final PlaylistQueryService playlistQueryService;
+    private final NoteCollectionService noteCollectionService;
     private final TransactionTemplate transactionTemplate;
     private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
 
@@ -46,6 +48,7 @@ public class PlaylistImportService {
                                  UserPlaylistRepository userPlaylistRepository,
                                  VideoRepository videoRepository, UserRepository userRepository,
                                  PlaylistQueryService playlistQueryService,
+                                 NoteCollectionService noteCollectionService,
                                  PlatformTransactionManager transactionManager) {
         this.urlParser = urlParser;
         this.youTubeService = youTubeService;
@@ -54,6 +57,7 @@ public class PlaylistImportService {
         this.videoRepository = videoRepository;
         this.userRepository = userRepository;
         this.playlistQueryService = playlistQueryService;
+        this.noteCollectionService = noteCollectionService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -91,6 +95,7 @@ public class PlaylistImportService {
         } else {
             createAssociation(userId, playlist);
         }
+        noteCollectionService.ensurePlaylistCollection(userId, playlist);
         return new ImportPlaylistResponse(summary(userId, playlist), alreadyImported);
     }
 

@@ -13,10 +13,12 @@ public interface NoteCollectionRepository extends JpaRepository<NoteCollectionEn
 
     Optional<NoteCollectionEntity> findByIdAndUserId(UUID id, UUID userId);
 
+    Optional<NoteCollectionEntity> findByUserIdAndPlaylistId(UUID userId, UUID playlistId);
+
     @Query("""
             select c from NoteCollectionEntity c
             where c.user.id = :userId
-              and (:parentId is null or c.parent.id = :parentId)
+              and ((:parentId is null and c.parent is null) or c.parent.id = :parentId)
             order by lower(c.name), c.createdAt
             """)
     List<NoteCollectionEntity> findChildren(@Param("userId") UUID userId, @Param("parentId") UUID parentId);
@@ -25,7 +27,7 @@ public interface NoteCollectionRepository extends JpaRepository<NoteCollectionEn
             select count(c) > 0 from NoteCollectionEntity c
             where c.user.id = :userId
               and lower(c.name) = lower(:name)
-              and (:parentId is null or c.parent.id = :parentId)
+              and ((:parentId is null and c.parent is null) or c.parent.id = :parentId)
               and (:excludeId is null or c.id <> :excludeId)
             """)
     boolean existsSiblingName(@Param("userId") UUID userId,

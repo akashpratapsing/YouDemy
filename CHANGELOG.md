@@ -1,0 +1,76 @@
+# CHANGELOG
+
+Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted. Unreleased/uncommitted work is listed separately at the top.
+
+## Unreleased (uncommitted working tree, verified 2026-12-22)
+
+### Added — Automatic playlist collections (V7)
+- `backend/src/main/resources/db/migration/V7__auto_playlist_collections.sql`: adds `note_collections.playlist_id` (`ON DELETE SET NULL`), `note_collections.name_customized`, partial unique index `(user_id, playlist_id) WHERE playlist_id IS NOT NULL`, backfills one root auto collection per `user_playlists` row (numeric ` (n)` suffix on root-name collision), and assigns only unorganized notes whose `source_playlist_id` or `video.playlist_id` matches that user's playlist.
+- `NoteCollectionService.ensurePlaylistCollection(...)`: creates/reuses the stable auto collection, syncs its name on import/resync unless `name_customized = true`, and resolves sibling-name collisions.
+- `PlaylistImportService.doImport` and `PlaylistService.resync` call `ensurePlaylistCollection`; explicit `PUT /api/note-collections/{id}` rename sets `name_customized`.
+- `NoteService.createNote` and `saveVideoNote` default `collection_id` to the playlist's auto collection for `PLAYLIST`/`VIDEO` sources when none was explicitly chosen; standalone notes stay unorganized and manual moves still win.
+- Tests: `PlaylistCollectionIntegrationTest` (6 cases), `V7BackfillMigrationTest` (PostgreSQL backfill, skipped without Docker), and a V7 uniqueness case in `PostgresMigrationTest`.
+
+### Fixed
+- `NoteCollectionRepository.findChildren` / `existsSiblingName` parent-null predicates now compare `c.parent is null` instead of `c.parent.id = null`, so root sibling-name uniqueness is enforced correctly.
+
+### Documentation / agent handoff
+- Added `AGENTS.md`, `CURRENT_STATUS.md`, `NEXT_TASK.md`, `CHANGELOG.md`; updated `README.md`, `DEPLOYMENT.md`, `PROGRESS.md` for V7, endpoint inventory, and verified database state.
+
+## 2026-12-21
+
+### Added — Hierarchical note collections (`f3649b1`)
+- Migration `V6__note_collections.sql`: `note_collections` table (user-owned tree with `parent_id`, case-insensitive unique sibling names at root and child level, cycle-prevention trigger), nullable `notes.collection_id` FK `ON DELETE SET NULL`, and collection note index. Existing notes remain unorganized.
+- API: `GET/POST /api/note-collections`, `PUT /api/note-collections/{id}`, `PATCH /api/note-collections/{id}/parent`, `DELETE /api/note-collections/{id}`, `GET /api/note-collections/{id}/notes`, `GET /api/note-collections/unorganized/notes`, `PATCH /api/notes/{id}/collection`.
+- Safe deletion semantics: delete only the targeted collection, reparent direct children (rejecting name conflicts), unassign direct notes; notes and child collections are never deleted.
+- Frontend Collections explorer (`CollectionExplorer.tsx`) with nested tree, breadcrumbs, search, create/rename/move/delete collection, and note move/unassign; `/notes` keeps the grouped-by-playlist view by default and adds `?view=collections&collection=<uuid>`.
+- Integration tests for tree operations, cycles, ownership, and note preservation.
+
+### Added — Group global notes by playlist (`a6e9537`)
+- `GET /api/notes/groups` and grouped-by-playlist dashboard presentation with a separate "Standalone Notes" group.
+
+## 2026-12-20
+
+### Added — Playlist note ordering and reorder (`38763c4`)
+- Migration `V5__note_ordering.sql`: playlist-scoped `notes.position` backfill (deterministic by `created_at, id`), playlist association safety backfill, and partial index.
+- `PUT /api/playlists/{playlistId}/notes/reorder` with contiguous unique position validation; playlist note listing defaults to position order.
+
+### Added — Playlist-level notes and shared associations (`b8ced71`)
+- Migration `V4__playlist_notes.sql`: backfills parent playlist/title snapshots for video notes, converts orphaned video notes with surviving playlists into playlist notes, gives untitled notes readable titles, and adds a playlist-scoped note index.
+- `GET /api/playlists/{playlistId}/notes`, `POST /api/playlists/{playlistId}/notes`; video notes retain parent playlist association and appear in both playlist and global note views.
+- Removing a playlist detaches notes (preserving content, snapshots, and historical position) instead of deleting them.
+
+### Added — Independent notes system (`3c12538`)
+- Migration `V3__independent_notes.sql`: `notes.video_id` becomes nullable with `ON DELETE SET NULL`; adds `title`, `source_type`, `source_playlist_id` (`ON DELETE SET NULL`), `source_playlist_title`, `source_video_title`, `content_format`; replaces the `(user_id, video_id)` unique constraint with a partial unique index and adds listing indexes; backfills legacy video notes and source snapshots.
+- `/notes` dashboard and `/notes/:noteId` editor with standalone/playlist/video sources, filters, search, sorting, pagination, TipTap structured JSON + legacy HTML rendering, debounced autosave, `@Version` conflict handling (409), detach, and delete.
+- API: `POST /api/notes`, `GET /api/notes`, `GET /api/notes/search`, `GET /api/notes/{id}`, `PUT /api/notes/{id}`, `DELETE /api/notes/{id}`, `PATCH /api/notes/{id}/source`.
+
+### Verified — Layerbase database (existing record)
+- Flyway V1–V5 applied to Layerbase; all 7 pre-existing video notes backfilled as `VIDEO` notes with source snapshots (`DEPLOYMENT.md`).
+
+## 2026-11-22
+
+### Fixed — Missing progress timestamp (`24b2a76`)
+- Migration `V2__add_created_at_to_user_video_progress.sql`: adds `created_at TIMESTAMPTZ NOT NULL DEFAULT now()` so Hibernate validation matches `BaseEntity` on existing databases.
+
+## 2026-11-21
+
+### Added — Standard PostgreSQL connection strings (`734b523`)
+- `DatabaseUrlEnvironmentPostProcessor` converts `postgresql://`/`postgres://` URLs (including embedded credentials and query parameters) to JDBC; tests cover conversion and credential precedence (`53cf336` docs clarification).
+
+## 2026-11-19
+
+### Added — Initial full-stack learning tracker (`9fa88b7`)
+- Monorepo with Java 21/Spring Boot 3.3 backend, React 18/TypeScript/Vite frontend, Flyway `V1__initial_schema.sql` (`users`, `playlists`, `videos`, `user_playlists`, `user_video_progress`, `notes`), JWT auth, YouTube Data API v3 import with shared metadata and per-playlist lock, progress tracking, dashboard, learning page, Dockerfiles, Compose, Nginx config, `.env.example`, and `README.md`.
+- Docs correction in `0c8e5a6` (backend test count and local profile configuration).
+
+## 2026-12-22 (verification events, no application commit)
+
+- Flyway `v6` confirmed applied on Layerbase (`note_collections` V6 columns present, 7 notes, 6 `user_playlists`).
+- V6 + V7 SQL executed in a rolled-back dry run against Layerbase: 6 auto root collections and 6 associated playlist video notes, with the pre-existing `JAVA` collection and standalone note untouched. No production data was changed.
+- Local regression: backend 48 tests run / 0 failures / 0 errors / 4 Docker-only skips; frontend 30 tests passed, typecheck and build succeed.
+
+## Breaking changes
+
+- None in the API response envelope or public endpoint contracts. Database schema changes across V2–V7 are additive/backfilled; V3 relaxes `notes.video_id` to nullable and drops the `(user_id, video_id)` unique constraint in favor of a partial unique index, while preserving note rows.
+- **Operational note**: deploying the uncommitted V7 backend requires Flyway to apply V7 before Hibernate `ddl-auto: validate`; running that build against a database still at `v6` with Flyway disabled will fail validation on `note_collections.playlist_id` / `name_customized`.

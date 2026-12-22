@@ -30,6 +30,13 @@ The project is a production-oriented monorepo:
 - Source snapshots and a detach action preserve context after the original playlist or video disappears
 - Strict per-user ownership checks and optimistic versioning isolate notes between accounts
 
+### Notes collections
+- Private hierarchical collections with unlimited nesting, cycle protection, and unique sibling names
+- Collections are organizational only: they never change note source metadata, snapshots, detach behavior, or playlist-scoped ordering
+- One stable root collection per imported playlist, initially named after the playlist; re-imports reuse it and resync renames it unless you renamed the collection
+- Playlist notes default into their playlist's collection; standalone notes stay unorganized unless assigned; manual moves and unassigning remain available
+- Removing a playlist or deleting a collection never deletes notes or subcollections
+
 ### UI/UX
 - Responsive premium dashboard with light/dark themes
 - Two-panel learning page: searchable video list + player + notes
@@ -54,6 +61,30 @@ The project is a production-oriented monorepo:
 | Backend | Java 21, Spring Boot 3.3, Spring Web, Spring Security, Spring Data JPA/Hibernate, Bean Validation, Flyway, JJWT, Lombok, JUnit 5, Mockito, H2, Testcontainers |
 | Data | PostgreSQL 16, optional Redis 7 (Compose profile `cache`) |
 | Infra | Docker, Docker Compose, Nginx |
+
+---
+
+## Architecture overview
+
+Two independent applications share a JSON contract (`ApiResponse<T>` / `ErrorResponse`) and a PostgreSQL database; there is no shared runtime library.
+
+```text
+Browser (React SPA)
+  │  Axios + Bearer JWT, TanStack Query cache
+  ▼  /api (Vite dev proxy or Nginx reverse proxy)
+Spring Boot REST API
+  ├─ auth/config      stateless JWT security, CORS, DATABASE_URL conversion
+  ├─ youtube          URL parsing → Data API v3 client → orchestration
+  ├─ playlist         shared playlists/videos, per-user library, import lock, resync
+  ├─ progress         per-user completion aggregation + dashboard
+  ├─ notes            independent notes, versioning, source snapshots, ordering
+  └─ note collections user-owned tree + auto playlist linkage
+  │  Hibernate/JPA + Flyway (V1–V7)
+  ▼
+PostgreSQL (shared playlist metadata; all user data scoped by user_id)
+```
+
+The caller's identity always comes from the JWT subject via `UserService.currentUserId()`; `PlaylistAccessService` and user-scoped repository queries enforce ownership. Notes and collections use nullable foreign keys with `ON DELETE SET NULL`, so removing a playlist or video preserves note content. Flyway runs before Hibernate validation on startup.
 
 ---
 
@@ -104,7 +135,7 @@ When you run the backend locally from `backend/`, Spring Boot automatically impo
 docker compose up -d postgres
 ```
 
-Flyway applies `V1`–`V6` automatically on backend startup. V3 backfills existing video notes as `VIDEO` notes, V4 keeps playlist snapshots, V5 adds playlist ordering, and V6 adds the hierarchical note-collection tree without rewriting existing notes.
+Flyway applies `V1`–`V7` automatically on backend startup (see `CURRENT_STATUS.md` for the version currently applied to the configured database). V3 backfills existing video notes as `VIDEO` notes, V4 keeps playlist snapshots, V5 adds playlist ordering, V6 adds the hierarchical note-collection tree, and V7 creates one stable root collection per imported playlist and backfills existing playlist notes without rewriting note content.
 
 **No PostgreSQL installed?** Use the file-backed H2 local profile instead. No Docker or database setup is required:
 
@@ -188,24 +219,34 @@ Errors use a matching envelope with `code`, `message`, optional `fieldErrors`, `
 | POST | `/api/playlists/import` | Import a YouTube playlist URL |
 | GET | `/api/user/playlists` | Current user's playlists |
 | GET | `/api/playlists/{id}` | Playlist summary |
-| DELETE | `/api/playlists/{id}/remove` | Remove from library (progress retained; notes detached, never deleted) |
+| DELETE | `/api/playlists/{id}/remove` | Remove from library (progress retained; notes detached, collections/nested folders/notes preserved) |
 | PUT | `/api/playlists/{id}/last-watched` | Set resume point |
-| POST | `/api/playlists/{id}/resync` | Refresh from YouTube |
+| POST | `/api/playlists/{id}/resync` | Refresh from YouTube and sync auto collection name unless customized |
 | GET | `/api/playlists/{id}/videos` | Paginated videos with completion state |
 | GET | `/api/playlists/{id}/progress` | Progress summary |
 | POST | `/api/videos/{id}/complete` | Mark complete (idempotent) |
 | POST | `/api/videos/{id}/uncomplete` | Mark incomplete (idempotent) |
 | GET | `/api/videos/{id}/notes` | Get private note |
 | PUT | `/api/videos/{id}/notes` | Upsert note with optional `version` (legacy-compatible) |
-| POST | `/api/notes` | Create a note (`STANDALONE`, `PLAYLIST`, or `VIDEO`) |
-| GET | `/api/playlists/{playlistId}/notes` | List playlist notes (includes video notes from that playlist) |
-| POST | `/api/playlists/{playlistId}/notes` | Create a playlist-level note |
+| POST | `/api/notes` | Create a note (`STANDALONE`, `PLAYLIST`, or `VIDEO`; optional `collectionId`) |
 | GET | `/api/notes` | List notes with `filter` (`all`, `standalone`, `playlist`, `video`, `recent`), `q`, `sort`, `page`, `size` |
+| GET | `/api/notes/groups` | Notes grouped by playlist plus a standalone group |
 | GET | `/api/notes/search` | Search notes by title/content |
 | GET | `/api/notes/{id}` | Get note detail and source metadata |
 | PUT | `/api/notes/{id}` | Update title/content with optional `version` |
 | DELETE | `/api/notes/{id}` | Delete a note |
 | PATCH | `/api/notes/{id}/source` | Detach a note from its playlist/video source |
+| PATCH | `/api/notes/{id}/collection` | Assign or unassign (`collectionId: null`) a note's collection |
+| GET | `/api/playlists/{playlistId}/notes` | List playlist notes (includes video notes from that playlist) |
+| POST | `/api/playlists/{playlistId}/notes` | Create a playlist-level note |
+| PUT | `/api/playlists/{playlistId}/notes/reorder` | Set contiguous playlist-scoped positions |
+| GET | `/api/note-collections` | List collection tree with direct and total note counts |
+| POST | `/api/note-collections` | Create collection with optional `parentId` |
+| PUT | `/api/note-collections/{id}` | Rename collection (marks it as user-customized) |
+| PATCH | `/api/note-collections/{id}/parent` | Move collection with cycle and sibling-name checks |
+| DELETE | `/api/note-collections/{id}` | Delete collection only; children reparent, notes unassign |
+| GET | `/api/note-collections/{id}/notes` | Paginated notes directly in a collection |
+| GET | `/api/note-collections/unorganized/notes` | Paginated notes with no collection |
 | GET | `/api/user/dashboard` | Stats, continue-learning, recent activity |
 | GET | `/api/user/recently-watched` | Recently accessed playlists |
 | GET | `/api/user/completed-videos` | Completed video activity |
@@ -249,10 +290,10 @@ cd backend
 
 - JUnit 5 + MockMvc integration tests use H2 with Flyway disabled
 - `@Transactional` keeps each test isolated
-- `PostgresMigrationTest` uses Testcontainers and automatically skips when Docker is unavailable
+- `PostgresMigrationTest` and `V7BackfillMigrationTest` use Testcontainers and automatically skip when Docker is unavailable
 - YouTube API calls are mocked; no quota is consumed by the test suite
 
-Current result: **28 tests run, 0 failures, 0 errors, 1 skipped** (skipped test requires Docker).
+Current result: **48 tests run, 0 failures, 0 errors, 4 skipped** (skipped tests require Docker).
 
 ### Frontend
 
@@ -263,9 +304,9 @@ npm run typecheck
 npm run build
 ```
 
-Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, and the notes dashboard/editor (filters, search, create, title autosave, detach, delete), plus loading/error states.
+Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, the notes dashboard/editor (filters, search, create, title autosave, detach, delete), playlist notes, the nested collections explorer, and loading/error states.
 
-Current result: **23 tests passed**, TypeScript check and production build succeed.
+Current result: **30 tests passed**, TypeScript check and production build succeed.
 
 ---
 
@@ -300,7 +341,8 @@ Current result: **23 tests passed**, TypeScript check and production build succe
 │               ├── V3__independent_notes.sql
 │               ├── V4__playlist_notes.sql
 │               ├── V5__note_ordering.sql
-│               └── V6__note_collections.sql
+│               ├── V6__note_collections.sql
+│               └── V7__auto_playlist_collections.sql
 ├── frontend/
 │   ├── Dockerfile
 │   ├── nginx.conf
@@ -314,7 +356,11 @@ Current result: **23 tests passed**, TypeScript check and production build succe
 │       └── types/            shared API types
 ├── docker-compose.yml
 ├── .env.example
+├── AGENTS.md
+├── CHANGELOG.md
+├── CURRENT_STATUS.md
 ├── DEPLOYMENT.md
+├── NEXT_TASK.md
 ├── PROGRESS.md
 └── README.md
 ```
@@ -323,7 +369,7 @@ Current result: **23 tests passed**, TypeScript check and production build succe
 
 ## Data model
 
-Flyway migrations `V1`–`V6` create and evolve:
+Flyway migrations `V1`–`V7` create and evolve:
 
 - `users` — credentials and account metadata
 - `playlists` — shared YouTube playlist metadata
@@ -331,7 +377,7 @@ Flyway migrations `V1`–`V6` create and evolve:
 - `user_playlists` — per-user library association, last access, last watched video
 - `user_video_progress` — per-user completion state
 - `notes` — per-user notes with structured JSON or legacy HTML content, a `@Version` column for optimistic locking, optional `video_id` / `source_playlist_id`, `source_type`, title, content format, source snapshot fields, playlist `position`, and an optional `collection_id`
-- `note_collections` — per-user folders with a self-referencing `parent_id`, unique sibling names, and a database trigger that rejects cycles
+- `note_collections` — per-user folders with a self-referencing `parent_id`, unique sibling names, a database trigger that rejects cycles, plus an optional per-user `playlist_id` (unique where not null) and `name_customized` flag for automatic playlist collections
 
 Indexes cover user lookups, playlist/video ownership, progress aggregation, note listing by user/update time/source, and collection trees. `video_id` and `source_playlist_id` use `ON DELETE SET NULL`, so deleting a source never deletes a note. Deleting a collection unassigns its own notes and reparents its direct children; notes are never cascade-deleted with a collection.
 
@@ -344,6 +390,7 @@ Indexes cover user lookups, playlist/video ownership, progress aggregation, note
 - **Optimistic notes:** the backend rejects stale `version` values with HTTP 409, and the frontend sequences autosaves so an older response cannot overwrite a newer one.
 - **Independent notes:** notes own their lifecycle. `video_id` and `source_playlist_id` are nullable with `ON DELETE SET NULL`; V3 backfilled legacy video notes, and V4 keeps playlist associations/snapshots so video notes and playlist notes can be listed by playlist while remaining independent.
 - **Collections are organizational only:** `notes.collection_id` does not change `source_type`, video/playlist links, snapshots, detach behavior, or playlist-scoped `position`. The dashboard keeps the original grouped-by-playlist view and adds a separate Collections explorer.
+- **Automatic playlist collections:** importing/re-importing a playlist creates or reuses one root collection linked to `(user_id, playlist_id)`; resync renames it only while `name_customized = false`, and explicit collection rename sets that flag. Playlist notes default into this collection, standalone notes stay unorganized unless assigned, and removing a playlist leaves its collections, nested folders, and notes intact.
 - **Ownership first:** access checks run before returning playlist, video, progress, or note data; another user's resources return 404 rather than leaking existence.
 
 ---
@@ -357,9 +404,9 @@ See `DEPLOYMENT.md` for the full step-by-step guide. Key settings:
 | Backend | `backend` | `Dockerfile` | Fixes the `/pom.xml` and `/src` not found errors caused by building from the repo root. Health check: `/actuator/health`. |
 | Frontend | `frontend` | `Dockerfile` | Pass `VITE_API_BASE_URL` as a build argument pointing at the deployed backend `/api`. |
 
-Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On first backend start, Flyway applies V1–V6; startup logs should report `now at version v6`.
+Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On backend start, Flyway applies V1–V7; startup logs should report `now at version v7`.
 
-Verified on 2026-12-20: migrations V1–V5 are applied to the Layerbase database. All 7 pre-existing video notes remain `VIDEO` notes with source snapshots and playlist associations. V6 is additive and will be applied on the next backend startup; local real-PostgreSQL verification is pending because Docker/Testcontainers is unavailable.
+Verified on 2026-12-22: migrations V1–V6 are recorded in the Layerbase database (`flyway_schema_history` at `v6`); V6 and V7 SQL were also executed in a rolled-back dry run against it, creating 6 auto playlist collections and associating all 6 existing playlist video notes while preserving the existing `JAVA` collection and standalone note. V7 must be applied on the next backend startup before the uncommitted V7 backend code can pass schema validation. Docker/Testcontainers is unavailable locally, so the Testcontainers migration tests are skipped.
 
 ---
 
@@ -369,7 +416,7 @@ Verified on 2026-12-20: migrations V1–V5 are applied to the Layerbase database
 | --- | --- |
 | `YOUTUBE_API_ERROR` on import | Set a valid `YOUTUBE_API_KEY` and enable YouTube Data API v3 in Google Cloud. |
 | Backend cannot connect to DB | Make sure Postgres is running and `DATABASE_*` values match `.env`, or run the local H2 profile with `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`. |
-| Flyway checksum error | Do not edit applied migrations; add a new migration after `V6__...sql`. |
+| Flyway checksum error | Do not edit applied migrations; add a new migration after `V7__...sql`. |
 | Frontend API 404 on direct route refresh | Nginx `try_files` fallback to `index.html` is configured in `frontend/nginx.conf`. |
 | Docker healthcheck fails | Confirm the backend is listening on 8080 and Postgres/backend containers are healthy via `docker compose ps`. |
 | Testcontainers migration test skipped | Docker daemon is not running; the rest of the suite still runs. |

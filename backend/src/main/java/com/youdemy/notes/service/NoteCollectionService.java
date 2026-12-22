@@ -10,6 +10,7 @@ import com.youdemy.notes.dto.RenameNoteCollectionRequest;
 import com.youdemy.notes.entity.NoteCollectionEntity;
 import com.youdemy.notes.repository.NoteCollectionRepository;
 import com.youdemy.notes.repository.NoteRepository;
+import com.youdemy.playlist.entity.PlaylistEntity;
 import com.youdemy.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,7 +23,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -56,13 +56,46 @@ public class NoteCollectionService {
         return buildDtos(userId).get(saved.getId());
     }
 
+    /**
+     * Returns the single auto-associated root collection for a user's playlist, creating it on
+     * first use and keeping its name in sync with the playlist unless the user renamed it.
+     * Safe to call on every import, resync, or playlist-note creation.
+     */
+    @Transactional
+    public NoteCollectionEntity ensurePlaylistCollection(UUID userId, PlaylistEntity playlist) {
+        UUID playlistId = playlist.getId();
+        String desired = normalizeAutoName(playlist.getTitle());
+        NoteCollectionEntity existing = collectionRepository.findByUserIdAndPlaylistId(userId, playlistId)
+                .orElse(null);
+        if (existing == null) {
+            NoteCollectionEntity collection = new NoteCollectionEntity();
+            collection.setUser(userRepository.getReferenceById(userId));
+            collection.setParent(null);
+            collection.setPlaylist(playlist);
+            collection.setName(uniqueSiblingName(userId, null, desired, null));
+            collection.setNameCustomized(false);
+            return collectionRepository.saveAndFlush(collection);
+        }
+        if (!existing.isNameCustomized()) {
+            String target = uniqueSiblingName(userId, idOrNull(existing.getParent()), desired, existing.getId());
+            if (!target.equals(existing.getName())) {
+                existing.setName(target);
+                collectionRepository.saveAndFlush(existing);
+            }
+        }
+        return existing;
+    }
+
     @Transactional
     public NoteCollectionDto renameCollection(UUID userId, UUID collectionId, RenameNoteCollectionRequest request) {
         NoteCollectionEntity collection = requireOwned(userId, collectionId);
         String name = normalizeName(request.name());
         ensureNameAvailable(userId, idOrNull(collection.getParent()), name, collectionId);
-        collection.setName(name);
-        collectionRepository.saveAndFlush(collection);
+        if (!name.equals(collection.getName())) {
+            collection.setName(name);
+            collection.setNameCustomized(true);
+            collectionRepository.saveAndFlush(collection);
+        }
         return buildDtos(userId).get(collectionId);
     }
 
@@ -137,6 +170,30 @@ public class NoteCollectionService {
         if (collectionRepository.existsSiblingName(userId, parentId, name, excludeId)) {
             throw new ConflictException("A collection with this name already exists here.");
         }
+    }
+
+    private String normalizeAutoName(String title) {
+        String normalized = title == null ? "" : title.trim();
+        if (normalized.isEmpty()) {
+            return "Untitled playlist";
+        }
+        return normalized.length() > 255 ? normalized.substring(0, 255).trim() : normalized;
+    }
+
+    /** Picks a collision-free sibling name, matching the V6/V7 case-insensitive uniqueness rules. */
+    private String uniqueSiblingName(UUID userId, UUID parentId, String desired, UUID excludeId) {
+        if (!collectionRepository.existsSiblingName(userId, parentId, desired, excludeId)) {
+            return desired;
+        }
+        for (int attempt = 2; attempt <= 1000; attempt++) {
+            String suffix = " (" + attempt + ")";
+            String base = desired.substring(0, Math.min(desired.length(), 255 - suffix.length()));
+            String candidate = base.trim() + suffix;
+            if (!collectionRepository.existsSiblingName(userId, parentId, candidate, excludeId)) {
+                return candidate;
+            }
+        }
+        throw new ConflictException("Could not generate a unique collection name.");
     }
 
     private Set<UUID> descendantIds(UUID userId, UUID rootId) {

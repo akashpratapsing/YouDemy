@@ -53,9 +53,10 @@ class PostgresMigrationTest {
         Integer collectionColumns = jdbcTemplate.queryForObject("""
                 select count(*) from information_schema.columns
                 where table_schema = 'public' and table_name = 'note_collections'
-                  and column_name in ('id', 'user_id', 'parent_id', 'name', 'created_at', 'updated_at')
+                  and column_name in ('id', 'user_id', 'parent_id', 'name', 'playlist_id',
+                                      'name_customized', 'created_at', 'updated_at')
                 """, Integer.class);
-        assertThat(collectionColumns).isEqualTo(6);
+        assertThat(collectionColumns).isEqualTo(8);
 
         Integer noteCollectionColumns = jdbcTemplate.queryForObject("""
                 select count(*) from information_schema.columns
@@ -106,5 +107,36 @@ class PostgresMigrationTest {
         UUID childParent = jdbcTemplate.queryForObject(
                 "select parent_id from note_collections where id = ?", UUID.class, childId);
         assertThat(childParent).isNull();
+    }
+
+    @Test
+    void aPlaylistCannotHaveTwoAutoCollectionsForTheSameUser() {
+        UUID userId = UUID.randomUUID();
+        UUID playlistId = UUID.randomUUID();
+        UUID autoId = UUID.randomUUID();
+
+        jdbcTemplate.update("""
+                insert into users (id, email, password_hash, created_at, updated_at)
+                values (?, ?, 'hash', now(), now())
+                """, userId, "auto-unique-" + userId + "@example.com");
+        jdbcTemplate.update("""
+                insert into playlists (id, youtube_playlist_id, title, total_videos, created_at)
+                values (?, ?, 'Java Course', 0, now())
+                """, playlistId, "PLauto" + playlistId);
+        jdbcTemplate.update("""
+                insert into note_collections (id, user_id, parent_id, playlist_id, name, name_customized, created_at, updated_at)
+                values (?, ?, null, ?, 'Java Course', false, now(), now())
+                """, autoId, userId, playlistId);
+
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                insert into note_collections (id, user_id, parent_id, playlist_id, name, name_customized, created_at, updated_at)
+                values (?, ?, null, ?, 'Java Course (2)', false, now(), now())
+                """, UUID.randomUUID(), userId, playlistId))
+                .isInstanceOf(DataAccessException.class);
+
+        Integer count = jdbcTemplate.queryForObject(
+                "select count(*) from note_collections where user_id = ? and playlist_id = ?",
+                Integer.class, userId, playlistId);
+        assertThat(count).isEqualTo(1);
     }
 }

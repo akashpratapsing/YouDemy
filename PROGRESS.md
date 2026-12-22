@@ -1,6 +1,6 @@
 # YouDemy – Implementation Progress
 
-Last updated: 2026-12-20
+Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 
 ## Project Plan
 
@@ -27,9 +27,10 @@ Last updated: 2026-12-20
 | 6 – Main Frontend | Complete | Dashboard, library, import dialog, two-panel learning page, YouTube IFrame player, search/filters/sorting, recent/completed/settings, dark mode, lazy-loaded routes. |
 | 7 – Dashboard / UX | Complete | Continue-learning cards, stats, recent activity, skeleton/empty/error states, toast feedback, responsive layouts. |
 | 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Playlist/Video/Recently Updated filters, search, sort, pagination, standalone + playlist notes, video notes with parent playlist context, structured JSON editor, autosave states, detach, delete, ownership validation, V3/V4 migration/backfill. |
-| 9 – Testing | Complete | 40 backend tests (2 Docker-dependent skips), 30 frontend tests, TypeScript check and production build pass. |
-| 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V5 applied and verified on Layerbase; V6 pending next startup. |
+| 9 – Testing | Complete | 48 backend tests (4 Docker-dependent skips), 30 frontend tests, TypeScript check and production build pass. |
+| 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V6 applied and verified on Layerbase; V7 verified by rolled-back dry run and pending Flyway recording on next startup. |
 | 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, collection explorer with breadcrumbs, search, and preserved playlist dashboard view. |
+| 12 – Automatic Playlist Collections | Complete | One stable root collection per `(user_id, playlist_id)`, automatic assignment for playlist notes, resync name sync unless user customized, preservation on playlist removal, V7 backfill for existing playlists/notes, and per-user isolation. |
 
 ## Implemented Features
 
@@ -48,7 +49,8 @@ Last updated: 2026-12-20
 - Consistent success/error response envelopes, Bean Validation, structured field errors, actuator health endpoint.
 - Local file-backed H2 profile for development without PostgreSQL or Docker; data persists in `backend/data/youdemy.mv.db`. PostgreSQL remains the production/default database.
 - Automatic import of repository-root `.env` for local backend runs, with environment variables taking precedence.
-- Flyway migrations `V1` (schema), `V2` (`user_video_progress.created_at`), `V3` (independent notes + backfill), `V4` (idempotent playlist-note association/index backfill).
+- Flyway migrations `V1` (schema), `V2` (`user_video_progress.created_at`), `V3` (independent notes + backfill), `V4` (idempotent playlist-note association/index backfill), `V5` (playlist-scoped ordering), `V6` (hierarchical note collections), `V7` (automatic playlist collections + backfill).
+- Imported playlists automatically get one root collection named after the playlist; re-imports reuse it. Playlist/resync title changes sync the name unless the user renamed the collection. Playlist notes default into that collection, standalone notes stay unorganized unless assigned, and removing a playlist keeps its collections, nested folders, and notes.
 
 ### Frontend
 - Login/register pages, JWT persistence, auth guard, automatic unauthorized handling.
@@ -71,12 +73,12 @@ Last updated: 2026-12-20
 - Maven wrapper so no global Maven install is required.
 - `.env.example` with placeholders only; no real secrets committed.
 - `README.md`, `PROGRESS.md`, and `DEPLOYMENT.md` with setup, API reference, architecture notes, deployment settings, testing, troubleshooting.
-- Verified Flyway V1–V3 on Layerbase; existing video notes preserved as `VIDEO` notes with snapshots.
+- Verified Flyway V1–V6 on Layerbase; existing video notes preserved as `VIDEO` notes with snapshots.
 
 ## Remaining Work / Known Limitations
 
 - `docker compose --env-file .env.example config --quiet` validates. The Compose stack has not been built or started here; the Docker daemon was unavailable.
-- `PostgresMigrationTest` is intentionally skipped without Docker. Real PostgreSQL migration verification was instead performed against the configured Layerbase database and succeeded.
+- `PostgresMigrationTest` and `V7BackfillMigrationTest` are skipped locally without Docker. V6 is applied on Layerbase; V7 was verified only via a rolled-back dry run and awaits deployment.
 - Live YouTube playlist import has not been verified because no real `YOUTUBE_API_KEY` was provided. Production uses `YouTubeRestClient`; tests mock the API.
 - Render dashboard settings (backend Root Directory `backend`, Dockerfile Path `Dockerfile`, frontend Root Directory `frontend`) and redeployment must be applied by the repository owner; `DEPLOYMENT.md` documents the exact values.
 - Redis is an optional Compose profile only; the application does not require it.
@@ -97,24 +99,28 @@ Last updated: 2026-12-20
 
 Command (from `backend/`): `.\mvnw.cmd test`
 
-- **28 tests run, 0 failures, 0 errors, 1 skipped**
+- **48 tests run, 0 failures, 0 errors, 4 skipped**
 - `AuthIntegrationTest`: 5 passed
 - `DatabaseUrlEnvironmentPostProcessorTest`: 7 passed
 - `EnvFileImportTest`: 1 passed
-- `NotesIntegrationTest`: 4 passed
+- `NoteCollectionIntegrationTest`: 6 passed
+- `NotesIntegrationTest`: 9 passed
+- `PlaylistCollectionIntegrationTest`: 6 passed
 - `PlaylistIntegrationTest`: 7 passed
 - `YouTubeUrlParserTest`: 3 passed
-- `PostgresMigrationTest`: skipped (requires Docker)
+- `PostgresMigrationTest` (3 tests) and `V7BackfillMigrationTest` (1 test): skipped locally (require Docker)
 
 ### Frontend
 
 Commands (from `frontend/`): `npm test`, `npm run typecheck`, `npm run build`
 
-- **23 tests passed** across 5 test files
+- **30 tests passed** across 7 test files
 - `auth.test.tsx`: 5 passed
 - `learning.test.tsx`: 6 passed
 - `notes.test.tsx`: 3 passed (JSON autosave, retry, conflict indicator)
-- `notesDashboard.test.tsx`: 5 passed (filters, debounced search, create, title autosave/detach, delete)
+- `notesDashboard.test.tsx`: 6 passed (filters, debounced search, create, title autosave/detach, delete)
+- `noteCollections.test.tsx`: 3 passed
+- `playlistNotes.test.tsx`: 3 passed
 - `playlists.test.tsx`: 4 passed
 - TypeScript check and production build succeed with no Vite warnings.
 
@@ -124,9 +130,10 @@ Commands (from `frontend/`): `npm test`, `npm run typecheck`, `npm run build`
 - [x] Frontend test suite, typecheck, and production build pass.
 - [x] Flyway V1–V3 applied to Layerbase; startup reported schema version `v3`.
 - [x] Existing video notes verified as 7 `VIDEO` notes with source snapshots.
+- [x] V6/V7 executed in a rolled-back dry run against Layerbase PostgreSQL: 6 auto playlist collections and 6 associated playlist notes, preserving the `JAVA` collection and standalone note.
 - [x] Notes ownership, detach, playlist-removal preservation, and 409 conflict coverage added.
 - [x] README, `.env.example`, and `DEPLOYMENT.md` updated for notes/deployment.
-- [x] Git changes staged/committed and pushed after final regression pass.
+- [ ] Git changes staged/committed and pushed after final regression pass (pending user confirmation).
 - [ ] Docker Compose build/startup verified (blocked: no Docker daemon).
 - [ ] Live YouTube import verified with a real API key.
 - [ ] Render dashboard settings applied and service redeployed by owner.

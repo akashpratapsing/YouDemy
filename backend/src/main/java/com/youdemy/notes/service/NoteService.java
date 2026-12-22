@@ -53,6 +53,7 @@ public class NoteService {
 
     private final NoteRepository noteRepository;
     private final NoteCollectionRepository collectionRepository;
+    private final NoteCollectionService noteCollectionService;
     private final PlaylistAccessService accessService;
     private final UserPlaylistRepository userPlaylistRepository;
     private final UserRepository userRepository;
@@ -243,6 +244,9 @@ public class NoteService {
             });
             if (note.getSourcePlaylist() != null) {
                 note.setPosition(nextPosition(userId, note.getSourcePlaylist().getId()));
+                if (note.getCollection() == null) {
+                    note.setCollection(noteCollectionService.ensurePlaylistCollection(userId, note.getSourcePlaylist()));
+                }
             }
         } else if (sourceType == NoteSourceType.PLAYLIST) {
             if (request.playlistId() == null) {
@@ -251,6 +255,9 @@ public class NoteService {
             PlaylistEntity playlist = accessService.requireOwnedPlaylist(userId, request.playlistId()).getPlaylist();
             applyPlaylistSource(note, playlist);
             note.setPosition(nextPosition(userId, playlist.getId()));
+            if (note.getCollection() == null) {
+                note.setCollection(noteCollectionService.ensurePlaylistCollection(userId, playlist));
+            }
         } else {
             note.setSourceType(NoteSourceType.STANDALONE);
             note.setPosition(null);
@@ -311,6 +318,7 @@ public class NoteService {
                 applyVideoSource(note, video);
                 if (note.getSourcePlaylist() != null) {
                     note.setPosition(nextPosition(userId, note.getSourcePlaylist().getId()));
+                    note.setCollection(noteCollectionService.ensurePlaylistCollection(userId, note.getSourcePlaylist()));
                 }
             } else {
                 verifyVersion(existing, request.version());

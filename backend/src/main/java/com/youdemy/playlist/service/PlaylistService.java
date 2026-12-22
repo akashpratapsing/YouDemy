@@ -2,6 +2,7 @@ package com.youdemy.playlist.service;
 
 import com.youdemy.common.PagedResponse;
 import com.youdemy.common.exception.BadRequestException;
+import com.youdemy.notes.service.NoteCollectionService;
 import com.youdemy.notes.service.NoteService;
 import com.youdemy.playlist.dto.LastWatchedRequest;
 import com.youdemy.playlist.dto.PlaylistSummaryDto;
@@ -42,6 +43,7 @@ public class PlaylistService {
     private final UserVideoProgressRepository progressRepository;
     private final YouTubeService youTubeService;
     private final NoteService noteService;
+    private final NoteCollectionService noteCollectionService;
 
     public List<PlaylistSummaryDto> listPlaylists(UUID userId) {
         return queryService.listForUser(userId);
@@ -124,5 +126,6 @@ public class PlaylistService {
         }
         videoRepository.saveAll(existing.values());
         playlist.setTotalVideos(existing.size());
+        noteCollectionService.ensurePlaylistCollection(userId, playlist);
     }
 }
