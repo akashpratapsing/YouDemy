@@ -25,10 +25,10 @@ Set these environment variables in the dashboard (use `.env.example` as the temp
 | `YOUTUBE_API_KEY` | Required for importing new playlists. Existing cached playlists still open without it. |
 | `APP_CORS_ALLOWED_ORIGINS` | Comma-separated frontend origin(s), e.g. `https://youdemy-frontend.onrender.com`. |
 
-On startup, Flyway applies `V1`–`V7` (existing databases at `v5` or `v6` apply the remaining migrations). V7 backfills one root note collection per playlist in each user's library and associates their existing unorganized playlist notes with it. A successful startup log ends with:
+On startup, Flyway applies `V1`–`V8` (existing databases at `v5`/`v6` apply the remaining migrations). V7 backfills one root note collection per playlist in each user's library and associates their existing unorganized playlist notes with it; V8 creates the independent user-owned `whiteboards` table. A successful startup log ends with:
 
 ```text
-Successfully applied ... migration ... now at version v7
+Successfully applied ... migration ... now at version v8
 ```
 
 ## 2. Frontend service (Render)
@@ -46,7 +46,7 @@ Successfully applied ... migration ... now at version v7
 ## 3. Deploy order
 
 1. Deploy the backend first.
-2. Wait until `/actuator/health` returns `UP` and the Flyway log reports version `v7`.
+2. Wait until `/actuator/health` returns `UP` and the Flyway log reports version `v8`.
 3. Deploy the frontend with `VITE_API_BASE_URL` pointing to that backend.
 4. Sign in and open `/notes`; existing video notes appear there with their source labels.
 
@@ -66,8 +66,9 @@ Legacy notes should appear as `VIDEO` with non-empty titles and source snapshots
 
 - **2026-12-20:** Flyway migrations V1–V5 applied to the Layerbase database; all 7 pre-existing video notes were backfilled as `VIDEO` notes with source snapshots.
 - **2026-12-22:** Flyway `v6` confirmed applied on Layerbase (`note_collections` V6 columns present). V6 and V7 were also executed in a rolled-back dry run: 6 existing user playlists produced 6 auto root collections and all 6 existing playlist video notes were associated with the `Spring Boot Full Course 2026` collection, while the pre-existing `JAVA` collection and its standalone note remained untouched. V7 is committed/pushed in `fc154c7` and will be recorded by Flyway on the next backend startup.
-- Backend tests: 48 run, 0 failures, 0 errors, 4 skipped (Docker-only migration tests).
-- Frontend typecheck, 32 tests, and production build pass.
+- **2026-12-24:** whiteboard WB-0/WB-1 foundation and dashboard CRUD implemented and locally verified (uncommitted); V8 (`V8__whiteboards.sql`) and V7 are both pending Flyway application on Layerbase, so startup with the whiteboard code requires V7 then V8 to be applied first.
+- Backend tests: 53 run, 0 failures, 0 errors, 4 skipped (Docker-only migration tests).
+- Frontend typecheck, 37 tests, and production build pass.
 - Local Docker runtime and live YouTube import with a real API key remain unchecked; those require Docker/a real key in the target environment.
 
 ## 6. Troubleshooting

@@ -27,10 +27,11 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 | 6 – Main Frontend | Complete | Dashboard, library, import dialog, two-panel learning page, YouTube IFrame player, search/filters/sorting, recent/completed/settings, dark mode, lazy-loaded routes. |
 | 7 – Dashboard / UX | Complete | Continue-learning cards, stats, recent activity, skeleton/empty/error states, toast feedback, responsive layouts. |
 | 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Playlist/Video/Recently Updated filters, search, sort, pagination, standalone + playlist notes, video notes with parent playlist context, structured JSON editor, autosave states, detach, delete, ownership validation, V3/V4 migration/backfill. |
-| 9 – Testing | Complete | 48 backend tests (4 Docker-dependent skips), 32 frontend tests, TypeScript check and production build pass. |
+| 9 – Testing | Complete | 53 backend tests (4 Docker-dependent skips), 37 frontend tests, TypeScript check and production build pass. |
 | 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V6 applied and verified on Layerbase; V7 verified by rolled-back dry run and pending Flyway recording on next startup. |
 | 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, and Collections-only `/notes` explorer with breadcrumbs and search. |
 | 12 – Automatic Playlist Collections | Complete | One stable root collection per `(user_id, playlist_id)`, automatic assignment for playlist notes, resync name sync unless user customized, preservation on playlist removal, V7 backfill for existing playlists/notes, and per-user isolation. |
+| 13 – Whiteboards WB-0/WB-1 | Complete locally, uncommitted | Independent user-owned boards with V8 JSONB schema, optimistic locking, `/api/whiteboards` CRUD + duplicate, `/whiteboards` dashboard, and minimal Excalidraw editor shell. WB-2+ deferred. |
 
 ## Implemented Features
 
@@ -49,7 +50,8 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 - Consistent success/error response envelopes, Bean Validation, structured field errors, actuator health endpoint.
 - Local file-backed H2 profile for development without PostgreSQL or Docker; data persists in `backend/data/youdemy.mv.db`. PostgreSQL remains the production/default database.
 - Automatic import of repository-root `.env` for local backend runs, with environment variables taking precedence.
-- Flyway migrations `V1` (schema), `V2` (`user_video_progress.created_at`), `V3` (independent notes + backfill), `V4` (idempotent playlist-note association/index backfill), `V5` (playlist-scoped ordering), `V6` (hierarchical note collections), `V7` (automatic playlist collections + backfill).
+- Flyway migrations `V1` (schema), `V2` (`user_video_progress.created_at`), `V3` (independent notes + backfill), `V4` (idempotent playlist-note association/index backfill), `V5` (playlist-scoped ordering), `V6` (hierarchical note collections), `V7` (automatic playlist collections + backfill), `V8` (independent whiteboards).
+- Whiteboard endpoints: `GET/POST /api/whiteboards`, `GET/PUT/PATCH/DELETE /api/whiteboards/{id}`, `POST /api/whiteboards/{id}/duplicate`; per-user ownership (404 cross-user), ≤5 MB shape-checked JSONB documents, 409 on stale `expectedVersion`.
 - Imported playlists automatically get one root collection named after the playlist; re-imports reuse it. Playlist/resync title changes sync the name unless the user renamed the collection. Playlist notes default into that collection, standalone notes stay unorganized unless assigned, and removing a playlist keeps its collections, nested folders, and notes.
 
 ### Frontend
@@ -64,6 +66,7 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 - Recently watched, completed videos, settings pages; light/dark theme; toast feedback.
 - TanStack Query data layer, Axios client, React Router, Lucide icons, shadcn-style UI primitives.
 - Route-level lazy loading and manual vendor chunks to keep the initial bundle small.
+- Whiteboards dashboard (`/whiteboards`: create/open/rename/duplicate/delete, search, sort, grid/list) and minimal `/whiteboards/:whiteboardId` editor shell with an Excalidraw canvas adapter; toolbars, autosave, and export are deferred to WB-2+.
 
 ### Infrastructure and documentation
 - Multi-stage `backend/Dockerfile` and `frontend/Dockerfile`, plus `.dockerignore` files.
@@ -78,7 +81,7 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 ## Remaining Work / Known Limitations
 
 - `docker compose --env-file .env.example config --quiet` validates. The Compose stack has not been built or started here; the Docker daemon was unavailable.
-- `PostgresMigrationTest` and `V7BackfillMigrationTest` are skipped locally without Docker. V6 is applied on Layerbase; V7 was verified only via a rolled-back dry run and awaits deployment.
+- `PostgresMigrationTest` and `V7BackfillMigrationTest` are skipped locally without Docker. V6 is applied on Layerbase; V7 was verified only via a rolled-back dry run and both V7 and V8 await deployment. V8's PostgreSQL schema assertions have not executed locally.
 - Live YouTube playlist import has not been verified because no real `YOUTUBE_API_KEY` was provided. Production uses `YouTubeRestClient`; tests mock the API.
 - Render dashboard settings (backend Root Directory `backend`, Dockerfile Path `Dockerfile`, frontend Root Directory `frontend`) and redeployment must be applied by the repository owner; `DEPLOYMENT.md` documents the exact values.
 - Redis is an optional Compose profile only; the application does not require it.
@@ -99,7 +102,7 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 
 Command (from `backend/`): `.\mvnw.cmd test`
 
-- **48 tests run, 0 failures, 0 errors, 4 skipped**
+- **53 tests run, 0 failures, 0 errors, 4 skipped**
 - `AuthIntegrationTest`: 5 passed
 - `DatabaseUrlEnvironmentPostProcessorTest`: 7 passed
 - `EnvFileImportTest`: 1 passed
@@ -107,6 +110,7 @@ Command (from `backend/`): `.\mvnw.cmd test`
 - `NotesIntegrationTest`: 9 passed
 - `PlaylistCollectionIntegrationTest`: 6 passed
 - `PlaylistIntegrationTest`: 7 passed
+- `WhiteboardIntegrationTest`: 5 passed
 - `YouTubeUrlParserTest`: 3 passed
 - `PostgresMigrationTest` (3 tests) and `V7BackfillMigrationTest` (1 test): skipped locally (require Docker)
 
@@ -114,7 +118,7 @@ Command (from `backend/`): `.\mvnw.cmd test`
 
 Commands (from `frontend/`): `npm test`, `npm run typecheck`, `npm run build`
 
-- **32 tests passed** across 7 test files
+- **37 tests passed** across 8 test files
 - `auth.test.tsx`: 5 passed
 - `learning.test.tsx`: 6 passed
 - `notes.test.tsx`: 3 passed (JSON autosave, retry, conflict indicator)
@@ -122,7 +126,8 @@ Commands (from `frontend/`): `npm test`, `npm run typecheck`, `npm run build`
 - `noteCollections.test.tsx`: 3 passed
 - `playlistNotes.test.tsx`: 3 passed
 - `playlists.test.tsx`: 4 passed
-- TypeScript check and production build succeed with no Vite warnings.
+- `whiteboards.test.tsx`: 5 passed (dashboard CRUD, canvas adapter, editor initialization)
+- TypeScript check and production build succeed (chunk-size warnings only).
 
 ## Verification Checklist
 

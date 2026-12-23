@@ -1,10 +1,10 @@
 # CURRENT_STATUS.md
 
-Verified against the source tree, test runs, and the configured Layerbase PostgreSQL database on **2026-12-22**. For agent rules see `AGENTS.md`; for the immediate next step see `NEXT_TASK.md`; for verified history see `CHANGELOG.md`.
+Verified against the source tree, local test runs (2026-12-23/24), and the configured Layerbase PostgreSQL database (last checked 2026-12-22). For agent rules see `AGENTS.md`; for the immediate next step see `NEXT_TASK.md`; for verified history see `CHANGELOG.md`.
 
 ## Development stage
 
-Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections) with **automatic per-playlist root collections committed and pushed, awaiting database rollout**. Latest commit: `82a7dcb docs: reflect V7 commit and push status` (following V7 implementation `fc154c7`, 2026-12-22) on `main`, pushed to `origin/main`. An uncommitted frontend change simplifies `/notes` to the Collections view only.
+Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections, collections-only `/notes` page) with **whiteboard WB-0/WB-1 foundation and dashboard CRUD implemented and locally verified (uncommitted)**. Latest commit: `2de82ab feat(notes): simplify /notes page to Collections view only` on `main` (pushed through `82a7dcb`); V7 and V8 Flyway migrations await database rollout.
 
 ## Completed features (verified in source)
 
@@ -14,11 +14,12 @@ Feature-complete learning tracker (playlists, progress, independent notes, hiera
 - **Independent notes**: `STANDALONE`/`PLAYLIST`/`VIDEO` sources, structured TipTap/ProseMirror JSON plus legacy HTML, `@Version` optimistic locking (409 on stale write), source snapshots, detach, delete, search/filter/sort/pagination (`GET /api/notes/groups` remains on the API), playlist-scoped ordering and reorder.
 - **Hierarchical note collections (V6, committed)**: user-owned tree, unlimited nesting, case-insensitive unique sibling names, cycle prevention in service and PostgreSQL trigger, note assign/move/unassign, safe deletion (reparent direct children, unassign direct notes, never delete notes), Collections explorer in `frontend/src/components/notes/CollectionExplorer.tsx` with breadcrumbs/search. `/notes` always opens the Collections explorer (By playlist view removed); `?view=collections&collection=<uuid>` remains supported for existing links.
 - **Automatic playlist collections (V7, committed & pushed in `fc154c7`)**: one stable root collection per `(user_id, playlist_id)` via `NoteCollectionService.ensurePlaylistCollection`; import/re-import/resync create or reuse it; resync syncs its name unless `name_customized = true` (set by explicit collection rename); `NoteService.createNote` and `saveVideoNote` auto-assign new playlist/video notes when no collection was chosen, while standalone notes stay unorganized and explicit `collectionId`/`PATCH /api/notes/{id}/collection` win; removing a playlist preserves collections, nested folders, and notes, and re-import reuses the same collection ID; V7 migration backfills existing playlists and unorganized playlist notes.
-- **Frontend/infra**: responsive dashboard/library/learning/notes/settings pages, light/dark theme, TanStack Query hooks, Axios token/error handling, lazy routes, Dockerfiles, Nginx SPA fallback, Compose, `.env.example`, file-backed H2 `local` profile.
+- **Whiteboards WB-0/WB-1 (uncommitted, locally verified)**: independent module with V8 `whiteboards` table (JSONB `document_data`, `@Version`, no learning FKs), `WhiteboardController`/`Service`/`Repository`/`Entity`/DTOs enforcing per-user ownership and ≤5 MB shape-checked documents, `/whiteboards` dashboard (create/open/rename/duplicate/delete, search, sort, grid/list), lazy `/whiteboards/:whiteboardId` editor shell with a minimal Excalidraw canvas prototype behind `canvasAdapter.ts` (`@excalidraw/excalidraw@0.18.1`, MIT), and TanStack Query hooks.
+- **Frontend/infra**: responsive dashboard/library/learning/notes/settings/whiteboards pages, light/dark theme, TanStack Query hooks, Axios token/error handling, lazy routes, Dockerfiles, Nginx SPA fallback, Compose, `.env.example`, file-backed H2 `local` profile.
 
 ## Partially implemented / unverified features
 
-- **V7 deployment**: code, migration, and new tests are committed and pushed in `fc154c7`, but V7 is not yet applied to the configured Layerbase database. V6 is applied there (see Database status).
+- **V7 and V8 deployment**: V7 is committed and pushed in `fc154c7`, but V7 is not yet applied to the configured Layerbase database; V8 (`V8__whiteboards.sql`) is uncommitted and also pending. V6 is applied there (see Database status). Rolling out the current whiteboard code requires Flyway to apply V7 then V8 before Hibernate `ddl-auto: validate`.
 - **Testcontainers migration tests**: `PostgresMigrationTest` (3 tests) and `V7BackfillMigrationTest` (1 test) are written but skipped locally because Docker is unavailable; real Docker/PostgreSQL execution is not locally verified.
 - **Docker Compose stack**: `docker compose --env-file .env.example config --quiet` validates, but the stack has not been built or started here.
 - **Live YouTube import**: `YouTubeRestClient` is implemented, but live import/resync with a real API key has not been executed in this environment; tests mock `YouTubeApiClient`.
@@ -27,7 +28,7 @@ Feature-complete learning tracker (playlists, progress, independent notes, hiera
 
 ## Pending features
 
-No new feature is currently in progress beyond finishing the V7 rollout described in `NEXT_TASK.md`. There is no documented backlog of additional product features in the repository.
+Per `docs/WHITEBOARD_SPEC.md`, WB-2 (core canvas editor/toolbars), WB-3 (autosave and persistence), WB-4 (hybrid diagramming/mind maps), WB-5 (layers/alignment), WB-6 (PNG/SVG/PDF export), and WB-7 (stabilization) are not implemented. Do not start WB-2 until WB-0/WB-1 are approved.
 
 ## Known bugs
 
@@ -44,13 +45,12 @@ No new feature is currently in progress beyond finishing the V7 rollout describe
 - Testcontainers pins `postgres:16-alpine` while the configured Layerbase database runs PostgreSQL 19.0.
 - `backend/data/youdemy.mv.db` (file-backed H2 local data) exists in the working tree and is gitignored; do not commit or delete it without confirmation.
 
-## Existing test status (executed 2026-12-22)
+## Existing test status (executed 2026-12-23/24)
 
-Backend (`cd backend && ./mvnw.cmd test`): **48 tests run, 0 failures, 0 errors, 4 skipped** (skipped = Docker-only `PostgresMigrationTest` 3 + `V7BackfillMigrationTest` 1).
-- `AuthIntegrationTest` 5, `DatabaseUrlEnvironmentPostProcessorTest` 7, `EnvFileImportTest` 1, `NoteCollectionIntegrationTest` 6, `NotesIntegrationTest` 9, `PlaylistCollectionIntegrationTest` 6, `PlaylistIntegrationTest` 7, `YouTubeUrlParserTest` 3.
-- `./mvnw.cmd package` passed previously with the same results.
+Backend (`cd backend && ./mvnw.cmd test`): **53 tests run, 0 failures, 0 errors, 4 skipped** (skipped = Docker-only `PostgresMigrationTest` 3 + `V7BackfillMigrationTest` 1).
+- `AuthIntegrationTest` 5, `DatabaseUrlEnvironmentPostProcessorTest` 7, `EnvFileImportTest` 1, `NoteCollectionIntegrationTest` 6, `NotesIntegrationTest` 9, `PlaylistCollectionIntegrationTest` 6, `PlaylistIntegrationTest` 7, `WhiteboardIntegrationTest` 5, `YouTubeUrlParserTest` 3.
 
-Frontend (`cd frontend && npm run -s test -- --run`, `npm run -s typecheck`, `npm run -s build`): **32 tests passed across 7 files** (after the collections-only Notes page change), TypeScript check and production build succeed (React Router future-flag warnings in test stderr only).
+Frontend (`cd frontend && npm run -s typecheck`, `npm run -s test -- --run`, `npm run -s build`): **37 tests passed across 8 files** (5 whiteboard tests), TypeScript check and production build succeed (React Router future-flag warnings in test stderr only).
 
 ## Database and migration status
 
@@ -58,7 +58,7 @@ Configured Layerbase PostgreSQL (`DATABASE_URL` in gitignored `.env`, PostgreSQL
 
 V6 + V7 SQL were executed in a **rolled-back dry run** against that database on 2026-12-22: 6 existing user playlists produced 6 root auto collections, all 6 existing playlist video notes were associated with the `Spring Boot Full Course 2026` collection, and the pre-existing `JAVA` collection plus its standalone note were untouched. No changes were committed by the dry run.
 
-Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_progress.sql`, `V3__independent_notes.sql`, `V4__playlist_notes.sql`, `V5__note_ordering.sql`, `V6__note_collections.sql`, `V7__auto_playlist_collections.sql` (V7 committed in `fc154c7`).
+Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_progress.sql`, `V3__independent_notes.sql`, `V4__playlist_notes.sql`, `V5__note_ordering.sql`, `V6__note_collections.sql`, `V7__auto_playlist_collections.sql` (committed in `fc154c7`), `V8__whiteboards.sql` (uncommitted).
 
 ## Deployment status
 
@@ -77,6 +77,6 @@ Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_
 
 ## Unfinished work / rollout
 
-V7 code, tests, migration, and the five agent documentation files are committed in `fc154c7` and pushed to `origin/main`. The working tree currently contains the uncommitted collections-only Notes page change (`frontend/src/pages/NotesPage.tsx`, `NoteEditorPage.tsx`, `hooks/useApi.ts`, two test files, and documentation updates).
+V7 and the collections-only `/notes` UI are committed and pushed (`fc154c7`, `82a7dcb`, `2de82ab`). The working tree contains uncommitted whiteboard WB-0/WB-1 files (V8 migration, `whiteboard` backend package and integration tests, frontend whiteboard components/pages/hooks/types/Excalidraw dependency and tests, `docs/WHITEBOARD_SPEC.md`, and doc updates).
 
-Remaining work is committing/pushing that UI simplification (with user confirmation) and deployment/verification against the live database (V7 not yet recorded by Flyway, Docker-only tests skipped, Compose/live YouTube/Render checks pending). See `NEXT_TASK.md` for the recommended next action.
+Remaining work is committing/pushing the whiteboard implementation (with user confirmation) and deployment/verification against the live database (V7 and V8 not yet applied by Flyway, Docker-only tests skipped, Compose/live YouTube/Render checks pending). See `NEXT_TASK.md` for the recommended next action.

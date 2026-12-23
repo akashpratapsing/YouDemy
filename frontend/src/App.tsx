@@ -13,6 +13,10 @@ const PlaylistLibraryPage = lazy(() =>
 const LearningPage = lazy(() => import('@/pages/LearningPage').then((m) => ({ default: m.LearningPage })));
 const NotesPage = lazy(() => import('@/pages/NotesPage').then((m) => ({ default: m.NotesPage })));
 const NoteEditorPage = lazy(() => import('@/pages/NoteEditorPage').then((m) => ({ default: m.NoteEditorPage })));
+const WhiteboardsPage = lazy(() => import('@/pages/WhiteboardsPage').then((m) => ({ default: m.WhiteboardsPage })));
+const WhiteboardEditorPage = lazy(() =>
+  import('@/pages/WhiteboardEditorPage').then((m) => ({ default: m.WhiteboardEditorPage })),
+);
 const RecentlyWatchedPage = lazy(() =>
   import('@/pages/RecentlyWatchedPage').then((m) => ({ default: m.RecentlyWatchedPage })),
 );
@@ -49,6 +53,8 @@ export default function App() {
             <Route path="playlists/:playlistId" element={<LearningPage />} />
             <Route path="notes" element={<NotesPage />} />
             <Route path="notes/:noteId" element={<NoteEditorPage />} />
+            <Route path="whiteboards" element={<WhiteboardsPage />} />
+            <Route path="whiteboards/:whiteboardId" element={<WhiteboardEditorPage />} />
             <Route path="recently-watched" element={<RecentlyWatchedPage />} />
             <Route path="completed" element={<CompletedPage />} />
             <Route path="settings" element={<SettingsPage />} />

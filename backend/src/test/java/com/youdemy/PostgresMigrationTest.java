@@ -46,9 +46,9 @@ class PostgresMigrationTest {
                 select count(*) from information_schema.tables
                 where table_schema = 'public'
                   and table_name in ('users', 'playlists', 'videos', 'user_playlists',
-                                     'user_video_progress', 'notes', 'note_collections')
+                                     'user_video_progress', 'notes', 'note_collections', 'whiteboards')
                 """, Integer.class);
-        assertThat(count).isEqualTo(7);
+        assertThat(count).isEqualTo(8);
 
         Integer collectionColumns = jdbcTemplate.queryForObject("""
                 select count(*) from information_schema.columns
@@ -63,6 +63,27 @@ class PostgresMigrationTest {
                 where table_schema = 'public' and table_name = 'notes' and column_name = 'collection_id'
                 """, Integer.class);
         assertThat(noteCollectionColumns).isEqualTo(1);
+
+        Integer whiteboardColumns = jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.columns
+                where table_schema = 'public' and table_name = 'whiteboards'
+                  and column_name in ('id', 'user_id', 'title', 'document_data', 'thumbnail_url',
+                                      'is_favorite', 'version', 'created_at', 'updated_at')
+                """, Integer.class);
+        assertThat(whiteboardColumns).isEqualTo(9);
+
+        String documentDataType = jdbcTemplate.queryForObject("""
+                select data_type from information_schema.columns
+                where table_schema = 'public' and table_name = 'whiteboards' and column_name = 'document_data'
+                """, String.class);
+        assertThat(documentDataType).isEqualTo("jsonb");
+
+        Integer learningColumns = jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.columns
+                where table_schema = 'public' and table_name = 'whiteboards'
+                  and column_name in ('playlist_id', 'video_id', 'note_id', 'collection_id')
+                """, Integer.class);
+        assertThat(learningColumns).isZero();
     }
 
     @Test

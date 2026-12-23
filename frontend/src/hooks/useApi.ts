@@ -15,6 +15,10 @@ import type {
   PlaylistSummary,
   Progress,
   Video,
+  Whiteboard,
+  WhiteboardDocument,
+  WhiteboardSort,
+  WhiteboardSummary,
 } from '@/types/api';
 
 export const queryKeys = {
@@ -35,6 +39,8 @@ export const queryKeys = {
   dashboard: ['dashboard'] as const,
   recentlyWatched: ['recentlyWatched'] as const,
   completedVideos: ['completedVideos'] as const,
+  whiteboards: (q: string, sort: WhiteboardSort | string) => ['whiteboards', q, sort] as const,
+  whiteboard: (id?: string) => ['whiteboard', id] as const,
 };
 
 function useInvalidateLearningData() {
@@ -435,5 +441,102 @@ export function useReorderPlaylistNotes(playlistId: string) {
       await api.put(`/playlists/${playlistId}/notes/reorder`, { items });
     },
     onSuccess: invalidateLists,
+  });
+}
+
+export function useWhiteboards({ q = '', sort = 'updated_desc' }: { q?: string; sort?: WhiteboardSort } = {}) {
+  return useQuery({
+    queryKey: queryKeys.whiteboards(q, sort),
+    queryFn: async () =>
+      unwrap(await api.get<ApiEnvelope<WhiteboardSummary[]>>('/whiteboards', {
+        params: { q, sort },
+      })),
+  });
+}
+
+export function useWhiteboard(id?: string) {
+  return useQuery({
+    queryKey: queryKeys.whiteboard(id),
+    enabled: Boolean(id),
+    queryFn: async () => unwrap(await api.get<ApiEnvelope<Whiteboard>>(`/whiteboards/${id}`)),
+  });
+}
+
+export function useCreateWhiteboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (title?: string) =>
+      unwrap(await api.post<ApiEnvelope<Whiteboard>>('/whiteboards', title ? { title } : {})),
+    onSuccess: (board) => {
+      queryClient.setQueryData(queryKeys.whiteboard(board.id), board);
+      void queryClient.invalidateQueries({ queryKey: ['whiteboards'] });
+    },
+  });
+}
+
+export function useUpdateWhiteboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, title, documentData, expectedVersion }: {
+      id: string;
+      title?: string;
+      documentData?: WhiteboardDocument;
+      expectedVersion?: number;
+    }) =>
+      unwrap(await api.put<ApiEnvelope<Whiteboard>>(`/whiteboards/${id}`, {
+        title,
+        documentData,
+        expectedVersion,
+      })),
+    onSuccess: (board) => {
+      queryClient.setQueryData(queryKeys.whiteboard(board.id), board);
+      void queryClient.invalidateQueries({ queryKey: ['whiteboards'] });
+    },
+  });
+}
+
+export function usePatchWhiteboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, title, isFavorite, thumbnailUrl }: {
+      id: string;
+      title?: string;
+      isFavorite?: boolean;
+      thumbnailUrl?: string;
+    }) =>
+      unwrap(await api.patch<ApiEnvelope<Whiteboard>>(`/whiteboards/${id}`, {
+        title,
+        isFavorite,
+        thumbnailUrl,
+      })),
+    onSuccess: (board) => {
+      queryClient.setQueryData(queryKeys.whiteboard(board.id), board);
+      void queryClient.invalidateQueries({ queryKey: ['whiteboards'] });
+    },
+  });
+}
+
+export function useDuplicateWhiteboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.post<ApiEnvelope<Whiteboard>>(`/whiteboards/${id}/duplicate`)),
+    onSuccess: (board) => {
+      queryClient.setQueryData(queryKeys.whiteboard(board.id), board);
+      void queryClient.invalidateQueries({ queryKey: ['whiteboards'] });
+    },
+  });
+}
+
+export function useDeleteWhiteboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await api.delete(`/whiteboards/${id}`);
+    },
+    onSuccess: (_data, id) => {
+      queryClient.removeQueries({ queryKey: queryKeys.whiteboard(id) });
+      void queryClient.invalidateQueries({ queryKey: ['whiteboards'] });
+    },
   });
 }

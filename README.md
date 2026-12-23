@@ -37,6 +37,12 @@ The project is a production-oriented monorepo:
 - Playlist notes default into their playlist's collection; standalone notes stay unorganized unless assigned; manual moves and unassigning remain available
 - Removing a playlist or deleting a collection never deletes notes or subcollections
 
+### Whiteboards (WB-0 / WB-1 foundation)
+- Independent `/whiteboards` section with no dependency on playlists, videos, notes, or note collections
+- Create, open, rename, duplicate, and delete boards; search, sort, and grid/list views
+- User-owned JSONB canvas documents with optimistic versioning and per-user ownership checks
+- Minimal Excalidraw canvas prototype behind `frontend/src/components/whiteboards/canvasAdapter.ts` (full editor tools, autosave, and export are planned for WB-2–WB-6)
+
 ### UI/UX
 - Responsive premium dashboard with light/dark themes
 - Two-panel learning page: searchable video list + player + notes
@@ -78,8 +84,9 @@ Spring Boot REST API
   ├─ playlist         shared playlists/videos, per-user library, import lock, resync
   ├─ progress         per-user completion aggregation + dashboard
   ├─ notes            independent notes, versioning, source snapshots, ordering
-  └─ note collections user-owned tree + auto playlist linkage
-  │  Hibernate/JPA + Flyway (V1–V7)
+  ├─ note collections user-owned tree + auto playlist linkage
+  └─ whiteboard       independent user-owned JSONB boards with versioned saves
+  │  Hibernate/JPA + Flyway (V1–V8)
   ▼
 PostgreSQL (shared playlist metadata; all user data scoped by user_id)
 ```
@@ -135,7 +142,7 @@ When you run the backend locally from `backend/`, Spring Boot automatically impo
 docker compose up -d postgres
 ```
 
-Flyway applies `V1`–`V7` automatically on backend startup (see `CURRENT_STATUS.md` for the version currently applied to the configured database). V3 backfills existing video notes as `VIDEO` notes, V4 keeps playlist snapshots, V5 adds playlist ordering, V6 adds the hierarchical note-collection tree, and V7 creates one stable root collection per imported playlist and backfills existing playlist notes without rewriting note content.
+Flyway applies `V1`–`V8` automatically on backend startup (see `CURRENT_STATUS.md` for the version currently applied to the configured database). V3 backfills existing video notes as `VIDEO` notes, V4 keeps playlist snapshots, V5 adds playlist ordering, V6 adds the hierarchical note-collection tree, V7 creates one stable root collection per imported playlist and backfills existing playlist notes without rewriting note content, and V8 adds the independent user-owned `whiteboards` table.
 
 **No PostgreSQL installed?** Use the file-backed H2 local profile instead. No Docker or database setup is required:
 
@@ -250,6 +257,13 @@ Errors use a matching envelope with `code`, `message`, optional `fieldErrors`, `
 | GET | `/api/user/dashboard` | Stats, continue-learning, recent activity |
 | GET | `/api/user/recently-watched` | Recently accessed playlists |
 | GET | `/api/user/completed-videos` | Completed video activity |
+| GET | `/api/whiteboards` | Current user's whiteboards (`q`, `sort`) |
+| POST | `/api/whiteboards` | Create a whiteboard with an empty canvas document |
+| GET | `/api/whiteboards/{id}` | Get a whiteboard with its canvas document and version |
+| PUT | `/api/whiteboards/{id}` | Update title and/or `documentData` with optional `expectedVersion` (409 on stale version) |
+| PATCH | `/api/whiteboards/{id}` | Update selected metadata (`title`, `isFavorite`, `thumbnailUrl`) |
+| POST | `/api/whiteboards/{id}/duplicate` | Duplicate a whiteboard and its canvas document |
+| DELETE | `/api/whiteboards/{id}` | Delete a whiteboard |
 
 Send the JWT as `Authorization: Bearer <token>`.
 
@@ -293,7 +307,7 @@ cd backend
 - `PostgresMigrationTest` and `V7BackfillMigrationTest` use Testcontainers and automatically skip when Docker is unavailable
 - YouTube API calls are mocked; no quota is consumed by the test suite
 
-Current result: **48 tests run, 0 failures, 0 errors, 4 skipped** (skipped tests require Docker).
+Current result: **53 tests run, 0 failures, 0 errors, 4 skipped** (skipped tests require Docker).
 
 ### Frontend
 
@@ -304,9 +318,9 @@ npm run typecheck
 npm run build
 ```
 
-Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, the collections-only notes page and editor (search, create, title autosave, detach, delete), playlist notes, the nested collections explorer, and loading/error states.
+Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, the collections-only notes page and editor (search, create, title autosave, detach, delete), playlist notes, the nested collections explorer, whiteboard dashboard/editor/canvas adapter, and loading/error states.
 
-Current result: **32 tests passed**, TypeScript check and production build succeed.
+Current result: **37 tests passed across 8 files**, TypeScript check and production build succeed.
 
 ---
 
@@ -331,6 +345,7 @@ Current result: **32 tests passed**, TypeScript check and production build succe
 │       │   ├── progress/     completion aggregation
 │       │   ├── user/         user directory
 │       │   ├── video/        video listing
+│       │   ├── whiteboard/   independent user-owned boards
 │       │   └── youtube/      URL parsing, API client, orchestration
 │       └── resources/
 │           ├── application.yml
@@ -342,7 +357,8 @@ Current result: **32 tests passed**, TypeScript check and production build succe
 │               ├── V4__playlist_notes.sql
 │               ├── V5__note_ordering.sql
 │               ├── V6__note_collections.sql
-│               └── V7__auto_playlist_collections.sql
+│               ├── V7__auto_playlist_collections.sql
+│               └── V8__whiteboards.sql
 ├── frontend/
 │   ├── Dockerfile
 │   ├── nginx.conf
@@ -369,7 +385,7 @@ Current result: **32 tests passed**, TypeScript check and production build succe
 
 ## Data model
 
-Flyway migrations `V1`–`V7` create and evolve:
+Flyway migrations `V1`–`V8` create and evolve:
 
 - `users` — credentials and account metadata
 - `playlists` — shared YouTube playlist metadata
@@ -378,6 +394,7 @@ Flyway migrations `V1`–`V7` create and evolve:
 - `user_video_progress` — per-user completion state
 - `notes` — per-user notes with structured JSON or legacy HTML content, a `@Version` column for optimistic locking, optional `video_id` / `source_playlist_id`, `source_type`, title, content format, source snapshot fields, playlist `position`, and an optional `collection_id`
 - `note_collections` — per-user folders with a self-referencing `parent_id`, unique sibling names, a database trigger that rejects cycles, plus an optional per-user `playlist_id` (unique where not null) and `name_customized` flag for automatic playlist collections
+- `whiteboards` — per-user boards with a JSONB `document_data` payload, `thumbnail_url`, `is_favorite`, and `@Version version`; no foreign keys to learning tables
 
 Indexes cover user lookups, playlist/video ownership, progress aggregation, note listing by user/update time/source, and collection trees. `video_id` and `source_playlist_id` use `ON DELETE SET NULL`, so deleting a source never deletes a note. Deleting a collection unassigns its own notes and reparents its direct children; notes are never cascade-deleted with a collection.
 
@@ -391,7 +408,8 @@ Indexes cover user lookups, playlist/video ownership, progress aggregation, note
 - **Independent notes:** notes own their lifecycle. `video_id` and `source_playlist_id` are nullable with `ON DELETE SET NULL`; V3 backfilled legacy video notes, and V4 keeps playlist associations/snapshots so video notes and playlist notes can be listed by playlist while remaining independent.
 - **Collections are organizational only:** `notes.collection_id` does not change `source_type`, video/playlist links, snapshots, detach behavior, or playlist-scoped `position`. The Notes page opens directly into the Collections explorer; the former grouped-by-playlist UI was removed (`GET /api/notes/groups` remains on the API).
 - **Automatic playlist collections:** importing/re-importing a playlist creates or reuses one root collection linked to `(user_id, playlist_id)`; resync renames it only while `name_customized = false`, and explicit collection rename sets that flag. Playlist notes default into this collection, standalone notes stay unorganized unless assigned, and removing a playlist leaves its collections, nested folders, and notes intact.
-- **Ownership first:** access checks run before returning playlist, video, progress, or note data; another user's resources return 404 rather than leaking existence.
+- **Ownership first:** access checks run before returning playlist, video, progress, note, or whiteboard data; another user's resources return 404 rather than leaking existence.
+- **Independent whiteboards:** `whiteboards` belongs directly to `users` with no learning-module foreign keys; document payloads are size-limited and shape-checked, `@Version` rejects stale saves with 409, and Excalidraw-specific code stays behind `canvasAdapter.ts`.
 
 ---
 
@@ -404,9 +422,9 @@ See `DEPLOYMENT.md` for the full step-by-step guide. Key settings:
 | Backend | `backend` | `Dockerfile` | Fixes the `/pom.xml` and `/src` not found errors caused by building from the repo root. Health check: `/actuator/health`. |
 | Frontend | `frontend` | `Dockerfile` | Pass `VITE_API_BASE_URL` as a build argument pointing at the deployed backend `/api`. |
 
-Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On backend start, Flyway applies V1–V7; startup logs should report `now at version v7`.
+Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On backend start, Flyway applies V1–V8; startup logs should report `now at version v8`.
 
-Verified on 2026-12-22: migrations V1–V6 are recorded in the Layerbase database (`flyway_schema_history` at `v6`); V6 and V7 SQL were also executed in a rolled-back dry run against it, creating 6 auto playlist collections and associating all 6 existing playlist video notes while preserving the existing `JAVA` collection and standalone note. V7 (committed in `fc154c7`) must be applied on the next backend startup before the V7 backend code can pass schema validation. Docker/Testcontainers is unavailable locally, so the Testcontainers migration tests are skipped.
+Verified on 2026-12-22: migrations V1–V6 are recorded in the Layerbase database (`flyway_schema_history` at `v6`); V6 and V7 SQL were also executed in a rolled-back dry run against it, creating 6 auto playlist collections and associating all 6 existing playlist video notes while preserving the existing `JAVA` collection and standalone note. V7 (committed in `fc154c7`) and V8 (uncommitted whiteboard module) must be applied on the next backend startup before the current code can pass schema validation. Docker/Testcontainers is unavailable locally, so the Testcontainers migration tests are skipped.
 
 ---
 
@@ -416,7 +434,7 @@ Verified on 2026-12-22: migrations V1–V6 are recorded in the Layerbase databas
 | --- | --- |
 | `YOUTUBE_API_ERROR` on import | Set a valid `YOUTUBE_API_KEY` and enable YouTube Data API v3 in Google Cloud. |
 | Backend cannot connect to DB | Make sure Postgres is running and `DATABASE_*` values match `.env`, or run the local H2 profile with `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`. |
-| Flyway checksum error | Do not edit applied migrations; add a new migration after `V7__...sql`. |
+| Flyway checksum error | Do not edit applied migrations; add a new migration after `V8__...sql`. |
 | Frontend API 404 on direct route refresh | Nginx `try_files` fallback to `index.html` is configured in `frontend/nginx.conf`. |
 | Docker healthcheck fails | Confirm the backend is listening on 8080 and Postgres/backend containers are healthy via `docker compose ps`. |
 | Testcontainers migration test skipped | Docker daemon is not running; the rest of the suite still runs. |

@@ -172,3 +172,26 @@ export interface Dashboard {
   continueLearning: ContinueLearning[];
   recentActivity: LearningActivity[];
 }
+
+export interface WhiteboardDocument {
+  schemaVersion: number;
+  elements: Record<string, unknown>[];
+  appState?: Record<string, unknown>;
+  files?: Record<string, unknown>;
+}
+
+export interface WhiteboardSummary {
+  id: string;
+  title: string;
+  thumbnailUrl: string | null;
+  isFavorite: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Whiteboard extends WhiteboardSummary {
+  documentData: WhiteboardDocument;
+}
+
+export type WhiteboardSort = 'updated_desc' | 'updated_asc' | 'created_desc' | 'created_asc' | 'title_asc';
