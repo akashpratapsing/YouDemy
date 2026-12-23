@@ -31,7 +31,7 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 | 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V6 applied and verified on Layerbase; V7 verified by rolled-back dry run and pending Flyway recording on next startup. |
 | 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, and Collections-only `/notes` explorer with breadcrumbs and search. |
 | 12 – Automatic Playlist Collections | Complete | One stable root collection per `(user_id, playlist_id)`, automatic assignment for playlist notes, resync name sync unless user customized, preservation on playlist removal, V7 backfill for existing playlists/notes, and per-user isolation. |
-| 13 – Whiteboards WB-0/WB-1 | Complete locally, uncommitted | Independent user-owned boards with V8 JSONB schema, optimistic locking, `/api/whiteboards` CRUD + duplicate, `/whiteboards` dashboard, and minimal Excalidraw editor shell. WB-2+ deferred. |
+| 13 – Whiteboards WB-0/WB-1 | Complete (`8b947cb`, pushed) | Independent user-owned boards with V8 JSONB schema, optimistic locking, `/api/whiteboards` CRUD + duplicate, `/whiteboards` dashboard, and minimal Excalidraw editor shell. WB-2+ deferred. |
 
 ## Implemented Features
 

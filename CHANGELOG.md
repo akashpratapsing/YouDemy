@@ -2,9 +2,9 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
-## Unreleased (whiteboards uncommitted, verified 2026-12-24)
+## 2026-12-24
 
-### Added — Whiteboard WB-0/WB-1 foundation and dashboard CRUD
+### Added — Whiteboard WB-0/WB-1 foundation and dashboard CRUD (`8b947cb`, pushed to `origin/main`)
 - Added `docs/WHITEBOARD_SPEC.md` and independent `V8__whiteboards.sql` (`whiteboards` table owned directly by `users`, JSONB `document_data`, `thumbnail_url`, `is_favorite`, `@Version version`; no learning-module FKs).
 - Added backend `whiteboard` package (`WhiteboardController`, `WhiteboardService`, `WhiteboardEntity`, `WhiteboardRepository`, DTOs) with per-user ownership (cross-user → 404), shape-checked and ≤5 MB document payloads, optimistic locking (409 on stale `expectedVersion`), and `/api/whiteboards` CRUD + duplicate endpoints.
 - Added frontend whiteboard dashboard (`/whiteboards`: create/open/rename/duplicate/delete, search, sort, grid/list), minimal editor shell (`/whiteboards/:whiteboardId`) with an Excalidraw canvas adapter (`@excalidraw/excalidraw@0.18.1`, MIT), Sidebar navigation, TanStack Query hooks, types, and tests.
