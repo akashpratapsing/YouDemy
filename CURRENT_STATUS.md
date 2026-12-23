@@ -1,10 +1,10 @@
 # CURRENT_STATUS.md
 
-Verified against the source tree, local test runs (2026-12-23/24), and the configured Layerbase PostgreSQL database (last checked 2026-12-22). For agent rules see `AGENTS.md`; for the immediate next step see `NEXT_TASK.md`; for verified history see `CHANGELOG.md`.
+Verified against the source tree, local test runs (2026-12-23/24), and the configured Layerbase PostgreSQL database (last checked 2026-12-24). For agent rules see `AGENTS.md`; for the immediate next step see `NEXT_TASK.md`; for verified history see `CHANGELOG.md`.
 
 ## Development stage
 
-Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections, collections-only `/notes` page) with **whiteboard WB-0/WB-1 foundation and dashboard CRUD implemented, locally verified, and pushed**. Latest commit: `8b947cb feat(whiteboards): add independent WB-0/WB-1 foundation and dashboard CRUD (V8)` on `main`, pushed to `origin/main`; V7 and V8 Flyway migrations await database rollout.
+Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections, collections-only `/notes` page) with **whiteboard WB-0/WB-1 foundation and dashboard CRUD implemented, locally verified, pushed, and applied to Layerbase (`v8`)**. Latest commits: `19ce861 docs: reflect WB-0/WB-1 commit and push status` and `8b947cb feat(whiteboards): add independent WB-0/WB-1 foundation and dashboard CRUD (V8)` on `main`, pushed to `origin/main`.
 
 ## Completed features (verified in source)
 
@@ -19,7 +19,6 @@ Feature-complete learning tracker (playlists, progress, independent notes, hiera
 
 ## Partially implemented / unverified features
 
-- **V7 and V8 deployment**: V7 is committed and pushed in `fc154c7` and V8 (`V8__whiteboards.sql`) in `8b947cb`, but neither is yet applied to the configured Layerbase database; V6 is applied there (see Database status). Starting the current backend requires Flyway to apply V7 then V8 before Hibernate `ddl-auto: validate`.
 - **Testcontainers migration tests**: `PostgresMigrationTest` (3 tests) and `V7BackfillMigrationTest` (1 test) are written but skipped locally because Docker is unavailable; real Docker/PostgreSQL execution is not locally verified.
 - **Docker Compose stack**: `docker compose --env-file .env.example config --quiet` validates, but the stack has not been built or started here.
 - **Live YouTube import**: `YouTubeRestClient` is implemented, but live import/resync with a real API key has not been executed in this environment; tests mock `YouTubeApiClient`.
@@ -54,17 +53,16 @@ Frontend (`cd frontend && npm run -s typecheck`, `npm run -s test -- --run`, `np
 
 ## Database and migration status
 
-Configured Layerbase PostgreSQL (`DATABASE_URL` in gitignored `.env`, PostgreSQL 19.0): `flyway_schema_history` shows **V1–V6 applied successfully**; `notes` = 7 rows, `user_playlists` = 6 rows, `note_collections` has V6 columns only (`id`, `user_id`, `parent_id`, `name`, `created_at`, `updated_at`). `V7` columns `playlist_id` and `name_customized` and the partial unique index `(user_id, playlist_id) WHERE playlist_id IS NOT NULL` are **not applied**.
+Configured Layerbase PostgreSQL (`DATABASE_URL` in gitignored `.env`, PostgreSQL 19.0), verified read-only on **2026-12-24**: `flyway_schema_history` shows **V1–V8 applied successfully** (`v8`, checksums validated by Flyway on backend startup). `user_playlists` = 6 rows; `note_collections` = 7 rows (6 root auto collections linked to `(user_id, playlist_id)` plus the pre-existing `JAVA` collection); `notes` = 8 rows (6 playlist video notes in the `Spring Boot Full Course 2026` auto collection, 1 standalone note in `JAVA`, 1 unorganized standalone note). `whiteboards` exists with 9 columns (`id`, `user_id`, `title`, `document_data` JSONB, `thumbnail_url`, `is_favorite`, `version`, `created_at`, `updated_at`) and no learning-module foreign keys.
 
-V6 + V7 SQL were executed in a **rolled-back dry run** against that database on 2026-12-22: 6 existing user playlists produced 6 root auto collections, all 6 existing playlist video notes were associated with the `Spring Boot Full Course 2026` collection, and the pre-existing `JAVA` collection plus its standalone note were untouched. No changes were committed by the dry run.
+V6 + V7 SQL were previously executed in a rolled-back dry run on 2026-12-22 with matching results; on 2026-12-24 Flyway confirmed V7 and V8 applied. Starting the current backend against Layerbase succeeded with `ddl-auto: validate`, Flyway reported `Schema "public" is up to date`, `/actuator/health` returned `UP`, and unauthenticated `GET /api/whiteboards` returned `401`.
 
 Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_progress.sql`, `V3__independent_notes.sql`, `V4__playlist_notes.sql`, `V5__note_ordering.sql`, `V6__note_collections.sql`, `V7__auto_playlist_collections.sql` (committed in `fc154c7`), `V8__whiteboards.sql` (committed in `8b947cb`).
 
 ## Deployment status
 
 - Dockerfiles (`backend/Dockerfile`, `frontend/Dockerfile`), `frontend/nginx.conf`, and `docker-compose.yml` are committed; Render settings are documented in `DEPLOYMENT.md`.
-- The committed backend at `f3649b1` matches V6 and can run against the Layerbase database at `v6`.
-- The committed backend at `8b947cb` (V7 + V8) expects V7 `note_collections` columns and the V8 `whiteboards` table (`ddl-auto: validate`), so it must be deployed with V7 and V8 applied by Flyway (which runs before Hibernate validation on startup).
+- The committed backend at `19ce861` (V7 + V8) was started against the Layerbase database at `v8`, passed `ddl-auto: validate`, and served `/actuator/health` `UP`.
 - Frontend needs no changes for V7 (collections UI already committed in `f3649b1`); Render frontend build arg `VITE_API_BASE_URL` must point to the deployed backend `/api`.
 
 ## Important implementation decisions
@@ -79,4 +77,4 @@ Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_
 
 V7, the collections-only `/notes` UI, and whiteboard WB-0/WB-1 (V8 + backend + frontend + spec/docs) are committed and pushed (`fc154c7`, `82a7dcb`, `2de82ab`, `8b947cb`); the working tree is clean.
 
-Remaining work is deployment/verification against the live database (V7 and V8 not yet applied by Flyway, Docker-only tests skipped, Compose/live YouTube/Render checks pending). See `NEXT_TASK.md` for the recommended next action.
+V7 and V8 are applied and verified on Layerbase (`v8`). Remaining unverified items are Docker-only Testcontainers migration tests, Compose stack startup, live YouTube import/resync, and Render dashboard settings/redeploy. See `NEXT_TASK.md` for the recommended next action.

@@ -28,7 +28,7 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 | 7 – Dashboard / UX | Complete | Continue-learning cards, stats, recent activity, skeleton/empty/error states, toast feedback, responsive layouts. |
 | 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Playlist/Video/Recently Updated filters, search, sort, pagination, standalone + playlist notes, video notes with parent playlist context, structured JSON editor, autosave states, detach, delete, ownership validation, V3/V4 migration/backfill. |
 | 9 – Testing | Complete | 53 backend tests (4 Docker-dependent skips), 37 frontend tests, TypeScript check and production build pass. |
-| 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V6 applied and verified on Layerbase; V7 verified by rolled-back dry run and pending Flyway recording on next startup. |
+| 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V8 applied and verified on Layerbase (`v8`); Compose stack not started locally (no Docker daemon). |
 | 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, and Collections-only `/notes` explorer with breadcrumbs and search. |
 | 12 – Automatic Playlist Collections | Complete | One stable root collection per `(user_id, playlist_id)`, automatic assignment for playlist notes, resync name sync unless user customized, preservation on playlist removal, V7 backfill for existing playlists/notes, and per-user isolation. |
 | 13 – Whiteboards WB-0/WB-1 | Complete (`8b947cb`, pushed) | Independent user-owned boards with V8 JSONB schema, optimistic locking, `/api/whiteboards` CRUD + duplicate, `/whiteboards` dashboard, and minimal Excalidraw editor shell. WB-2+ deferred. |
@@ -81,7 +81,7 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 ## Remaining Work / Known Limitations
 
 - `docker compose --env-file .env.example config --quiet` validates. The Compose stack has not been built or started here; the Docker daemon was unavailable.
-- `PostgresMigrationTest` and `V7BackfillMigrationTest` are skipped locally without Docker. V6 is applied on Layerbase; V7 was verified only via a rolled-back dry run and both V7 and V8 await deployment. V8's PostgreSQL schema assertions have not executed locally.
+- `PostgresMigrationTest` and `V7BackfillMigrationTest` are skipped locally without Docker. On Layerbase, Flyway V1–V8 are applied (`v8`) and verified directly; V8's PostgreSQL schema assertions have not executed via Testcontainers locally.
 - Live YouTube playlist import has not been verified because no real `YOUTUBE_API_KEY` was provided. Production uses `YouTubeRestClient`; tests mock the API.
 - Render dashboard settings (backend Root Directory `backend`, Dockerfile Path `Dockerfile`, frontend Root Directory `frontend`) and redeployment must be applied by the repository owner; `DEPLOYMENT.md` documents the exact values.
 - Redis is an optional Compose profile only; the application does not require it.
@@ -139,6 +139,8 @@ Commands (from `frontend/`): `npm test`, `npm run typecheck`, `npm run build`
 - [x] Notes ownership, detach, playlist-removal preservation, and 409 conflict coverage added.
 - [x] README, `.env.example`, and `DEPLOYMENT.md` updated for notes/deployment.
 - [x] V7 code, migration, tests, and agent docs committed and pushed as `fc154c7` (2026-12-22).
+- [x] Whiteboard WB-0/WB-1 + V8 committed and pushed as `8b947cb` (2026-12-24).
+- [x] Flyway V1–V8 applied and verified on Layerbase PostgreSQL (`v8`); backend `ddl-auto: validate` and `/actuator/health` `UP` verified (2026-12-24).
 - [ ] Docker Compose build/startup verified (blocked: no Docker daemon).
 - [ ] Live YouTube import verified with a real API key.
 - [ ] Render dashboard settings applied and service redeployed by owner.

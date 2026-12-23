@@ -8,7 +8,8 @@ Chronological record of significant changes. Dates come from Git commit history 
 - Added `docs/WHITEBOARD_SPEC.md` and independent `V8__whiteboards.sql` (`whiteboards` table owned directly by `users`, JSONB `document_data`, `thumbnail_url`, `is_favorite`, `@Version version`; no learning-module FKs).
 - Added backend `whiteboard` package (`WhiteboardController`, `WhiteboardService`, `WhiteboardEntity`, `WhiteboardRepository`, DTOs) with per-user ownership (cross-user → 404), shape-checked and ≤5 MB document payloads, optimistic locking (409 on stale `expectedVersion`), and `/api/whiteboards` CRUD + duplicate endpoints.
 - Added frontend whiteboard dashboard (`/whiteboards`: create/open/rename/duplicate/delete, search, sort, grid/list), minimal editor shell (`/whiteboards/:whiteboardId`) with an Excalidraw canvas adapter (`@excalidraw/excalidraw@0.18.1`, MIT), Sidebar navigation, TanStack Query hooks, types, and tests.
-- Verified locally: backend **53 tests run, 0 failures, 0 errors, 4 skipped**; frontend **37 tests passed**, typecheck and build succeed. Docker-only PostgreSQL migration tests skipped; V7/V8 not yet applied to Layerbase.
+- Verified locally: backend **53 tests run, 0 failures, 0 errors, 4 skipped**; frontend **37 tests passed**, typecheck and build succeed.
+- **2026-12-24 rollout verification:** Layerbase PostgreSQL 19.0 reports Flyway `v8` with V1–V8 applied successfully; V7 data preserved (6 auto root collections, 6 associated playlist video notes, `JAVA` collection and standalone notes intact), `whiteboards` has 9 columns with JSONB `document_data` and no learning-module FKs, backend started with `ddl-auto: validate` and `/actuator/health` `UP`. Docker-only Testcontainers tests remain skipped locally.
 
 ## 2026-12-22
 
