@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { PenTool } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { AlertTriangle, History, PenTool, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { useOptionalAuth } from '@/auth/AuthContext';
 import {
   DEFAULT_STICKY_COLOR,
   DEFAULT_STROKE_COLOR,
@@ -25,9 +26,9 @@ import { WhiteboardToolPalette } from '@/components/whiteboards/WhiteboardToolPa
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { usePatchWhiteboard, useWhiteboard } from '@/hooks/useApi';
+import { usePatchWhiteboard, useUpdateWhiteboard, useWhiteboard } from '@/hooks/useApi';
+import { useWhiteboardAutosave } from '@/hooks/useWhiteboardAutosave';
 import { getErrorMessage } from '@/lib/api';
-import type { WhiteboardDocument } from '@/types/api';
 
 const INITIAL_SNAPSHOT: CanvasSnapshot = {
   activeTool: 'selection',
@@ -47,21 +48,40 @@ const INITIAL_SNAPSHOT: CanvasSnapshot = {
 };
 
 /**
- * WB-2 core canvas editor: YouDemy chrome around the Excalidraw engine.
- * Document autosave/persistence is deliberately deferred to WB-3.
+ * WB-2/WB-3 canvas editor: YouDemy chrome around Excalidraw with debounced
+ * autosave, version conflict recovery, and local unsaved snapshot protection.
  */
 export function WhiteboardEditorPage() {
   const { whiteboardId } = useParams<{ whiteboardId: string }>();
+  const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const { data: whiteboard, isLoading, isError, refetch } = useWhiteboard(whiteboardId);
   const { mutateAsync: renameWhiteboard } = usePatchWhiteboard();
+  const { mutateAsync: updateWhiteboard } = useUpdateWhiteboard();
+
+  const autosave = useWhiteboardAutosave({
+    whiteboardId,
+    userId: auth?.user?.id,
+    serverBoard: whiteboard,
+    isLoading,
+    isError,
+    refetchBoard: refetch,
+    saveBoard: updateWhiteboard,
+  });
 
   const apiRef = useRef<WhiteboardSceneApi | null>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
-  const latestDocumentRef = useRef<WhiteboardDocument | null>(null);
   const stickyPresetActiveRef = useRef(false);
 
   const [snapshot, setSnapshot] = useState<CanvasSnapshot>(INITIAL_SNAPSHOT);
   const [stickyPresetActive, setStickyPresetActive] = useState(false);
+
+  // Reset transient tool/selection UI when switching between boards.
+  useEffect(() => {
+    stickyPresetActiveRef.current = false;
+    setStickyPresetActive(false);
+    setSnapshot(INITIAL_SNAPSHOT);
+  }, [whiteboardId]);
 
   const handleStateChange = useCallback((next: CanvasSnapshot) => {
     setSnapshot((previous) => (isSameSnapshot(previous, next) ? previous : next));
@@ -71,10 +91,6 @@ export function WhiteboardEditorPage() {
     apiRef.current = api;
     const next = readCanvasSnapshot(api.getAppState(), api.getSceneElements(), stickyPresetActiveRef.current);
     setSnapshot((previous) => (isSameSnapshot(previous, next) ? previous : next));
-  }, []);
-
-  const handleSceneChange = useCallback((document: WhiteboardDocument) => {
-    latestDocumentRef.current = document;
   }, []);
 
   const selectTool = useCallback((tool: WhiteboardTool) => {
@@ -138,6 +154,11 @@ export function WhiteboardEditorPage() {
     }
   }, [renameWhiteboard, whiteboardId]);
 
+  const handleBack = useCallback(async () => {
+    const allowed = await autosave.confirmNavigation();
+    if (allowed) navigate('/whiteboards');
+  }, [autosave, navigate]);
+
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -174,9 +195,15 @@ export function WhiteboardEditorPage() {
     <div className="flex h-[calc(100vh-8rem)] min-h-[540px] flex-col gap-3 animate-fade-in">
       <WhiteboardToolbar
         title={whiteboard.title}
-        version={whiteboard.version}
+        version={autosave.version || whiteboard.version}
         zoomPercent={snapshot.zoomPercent}
         gridEnabled={snapshot.gridEnabled}
+        saveStatus={autosave.status}
+        lastSavedAt={autosave.lastSavedAt}
+        hasUnsavedChanges={autosave.hasUnsavedChanges}
+        onBack={() => void handleBack()}
+        onRetrySave={() => void autosave.flushSave()}
+        onReloadFromServer={() => void autosave.reloadFromServer()}
         onRename={(title) => void handleRename(title)}
         onUndo={handleUndo}
         onRedo={handleRedo}
@@ -196,14 +223,59 @@ export function WhiteboardEditorPage() {
         onToggleGrid={handleToggleGrid}
       />
 
+      {autosave.status === 'conflict' ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm"
+        >
+          <div className="flex items-center gap-2 text-destructive">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>
+              Version conflict: this board changed on the server
+              {autosave.conflictServerBoard ? ` (server is at v${autosave.conflictServerBoard.version})` : ''}.
+              Your local edits are preserved.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => void autosave.reloadFromServer()}>
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />Reload server version
+            </Button>
+            <Button size="sm" variant="destructive" onClick={() => void autosave.overwriteServerWithLocal()}>
+              Save my version anyway
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {autosave.recoveryPrompt && autosave.status !== 'conflict' ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm"
+        >
+          <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
+            <History className="h-4 w-4 shrink-0" />
+            <span>Unsaved local changes from a previous session were found for this board.</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" onClick={autosave.discardLocalRecovery}>
+              Discard local draft
+            </Button>
+            <Button size="sm" onClick={autosave.restoreLocalRecovery}>
+              Restore local changes
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="relative min-h-0 flex-1">
         <WhiteboardCanvas
-          initialDocument={whiteboard.documentData}
+          boardKey={`${whiteboard.id}:${autosave.restorationKey}`}
+          initialDocument={autosave.restoredDocument ?? whiteboard.documentData}
           containerRef={canvasHostRef}
           stickyPresetActive={stickyPresetActive}
           onApiReady={handleApiReady}
           onStateChange={handleStateChange}
-          onSceneChange={handleSceneChange}
+          onSceneChange={autosave.handleSceneChange}
         />
         <WhiteboardToolPalette
           activeTool={snapshot.activeTool}

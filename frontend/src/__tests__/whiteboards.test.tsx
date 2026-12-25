@@ -502,3 +502,202 @@ describe('WB-2 editor chrome and interactions', () => {
     expect(get).toHaveBeenCalledWith('/whiteboards/wb-1');
   });
 });
+
+describe('whiteboard autosave and persistence (WB-3)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('restores viewport metadata and ignores irrelevant tool switches without autosaving', async () => {
+    const restored = deserializeExcalidrawScene({
+      schemaVersion: 1,
+      elements: [{ id: 'rect-1', type: 'rectangle' }],
+      appState: { scrollX: 120, scrollY: -45, zoom: { value: 1.5 }, gridModeEnabled: true },
+      files: { f1: { id: 'f1' } },
+    });
+    expect(restored.appState).toEqual({
+      scrollX: 120,
+      scrollY: -45,
+      zoom: { value: 1.5 },
+      gridModeEnabled: true,
+    });
+    expect(restored.files).toEqual({ f1: { id: 'f1' } });
+
+    const put = vi.spyOn(api, 'put');
+    renderEditor();
+    await screen.findByText('Architecture Diagram');
+
+    // Initial mount/restoration onChange with matching empty elements must not mark dirty.
+    emitSceneChange([], { ...defaultAppState, activeTool: { type: 'rectangle' } });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('All changes saved');
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('debounces meaningful edits (~1.5s), updates version, and handles in-flight edits', async () => {
+    renderEditor();
+    await screen.findByText('Architecture Diagram');
+
+    let resolveFirstSave!: (value: unknown) => void;
+    const firstSavePromise = new Promise((resolve) => {
+      resolveFirstSave = resolve;
+    });
+
+    const put = vi.spyOn(api, 'put')
+      .mockImplementationOnce(() => firstSavePromise as never)
+      .mockResolvedValueOnce({
+        data: envelope({
+          ...boards[0],
+          version: 4,
+          documentData: {
+            schemaVersion: 1,
+            elements: [{ id: 'rect-1', type: 'rectangle' }, { id: 'rect-2', type: 'ellipse' }],
+            appState: {},
+            files: {},
+          },
+        }),
+      } as never);
+
+    emitSceneChange([{ id: 'rect-1', type: 'rectangle' }], defaultAppState);
+    expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('Unsaved changes');
+
+    // Wait for 1.5s debounce to fire first save.
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(put).toHaveBeenNthCalledWith(1, '/whiteboards/wb-1', expect.objectContaining({
+      expectedVersion: 2,
+    }));
+    expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('Saving…');
+
+    // Edit while first save is still in flight.
+    emitSceneChange(
+      [{ id: 'rect-1', type: 'rectangle' }, { id: 'rect-2', type: 'ellipse' }],
+      defaultAppState,
+    );
+
+    await act(async () => {
+      resolveFirstSave({
+        data: envelope({
+          ...boards[0],
+          version: 3,
+          documentData: { schemaVersion: 1, elements: [{ id: 'rect-1', type: 'rectangle' }], appState: {}, files: {} },
+        }),
+      });
+    });
+
+    // Follow-up save must use the updated version (3) and include the newer element.
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(put).toHaveBeenNthCalledWith(2, '/whiteboards/wb-1', expect.objectContaining({
+      expectedVersion: 3,
+      documentData: expect.objectContaining({
+        elements: [{ id: 'rect-1', type: 'rectangle' }, { id: 'rect-2', type: 'ellipse' }],
+      }),
+    }));
+    expect(await screen.findByText('v4')).toBeInTheDocument();
+    expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('All changes saved');
+  });
+
+  it('surfaces save errors, allows manual retry, and protects beforeunload when unsaved', async () => {
+    renderEditor();
+    await screen.findByText('Architecture Diagram');
+    const user = userEvent.setup();
+
+    const put = vi.spyOn(api, 'put')
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValueOnce({
+        data: envelope({
+          ...boards[0],
+          version: 3,
+          documentData: { schemaVersion: 1, elements: [{ id: 'rect-1', type: 'rectangle' }], appState: {}, files: {} },
+        }),
+      } as never);
+
+    emitSceneChange([{ id: 'rect-1', type: 'rectangle' }], defaultAppState);
+
+    const unloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(true);
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('Save failed');
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('All changes saved');
+  });
+
+  it('handles 409 conflict without losing local changes and supports reload recovery', async () => {
+    const get = renderEditor();
+    await screen.findByText('Architecture Diagram');
+    const user = userEvent.setup();
+
+    const conflictError = Object.assign(new Error('Conflict'), {
+      isAxiosError: true,
+      response: { status: 409, data: { message: 'Version conflict' } },
+    });
+    vi.spyOn(api, 'put').mockRejectedValueOnce(conflictError);
+    get.mockImplementation(((url: string) => {
+      if (url === '/whiteboards/wb-1') {
+        return Promise.resolve({
+          data: envelope({
+            ...boards[0],
+            version: 5,
+            documentData: {
+              schemaVersion: 1,
+              elements: [{ id: 'server-shape', type: 'diamond' }],
+              appState: {},
+              files: {},
+            },
+          }),
+        } as never);
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    }) as never);
+
+    emitSceneChange([{ id: 'local-shape', type: 'rectangle' }], defaultAppState);
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument(), { timeout: 3000 });
+    expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('Version conflict');
+    expect(screen.getByRole('alert')).toHaveTextContent('server is at v5');
+
+    await user.click(screen.getByRole('button', { name: /reload server version/i }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByText('v5')).toBeInTheDocument();
+  });
+
+  it('prompts to restore local recovery snapshot when reopening a board with unsaved draft', async () => {
+    window.localStorage.setItem(
+      'youdemy.wb.recovery.anon.wb-1',
+      JSON.stringify({
+        documentData: {
+          schemaVersion: 1,
+          elements: [{ id: 'recovered-1', type: 'rectangle' }],
+          appState: {},
+          files: {},
+        },
+        baseVersion: 2,
+        savedAt: '2026-12-25T10:00:00.000Z',
+      }),
+    );
+
+    renderEditor();
+    await screen.findByText('Architecture Diagram');
+    expect(screen.getByRole('status')).toHaveTextContent('Unsaved local changes from a previous session');
+
+    const user = userEvent.setup();
+    const put = vi.spyOn(api, 'put').mockResolvedValueOnce({
+      data: envelope({
+        ...boards[0],
+        version: 3,
+        documentData: {
+          schemaVersion: 1,
+          elements: [{ id: 'recovered-1', type: 'rectangle' }],
+          appState: {},
+          files: {},
+        },
+      }),
+    } as never);
+
+    await user.click(screen.getByRole('button', { name: /restore local changes/i }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(window.localStorage.getItem('youdemy.wb.recovery.anon.wb-1')).toBeNull();
+  });
+});

@@ -2,7 +2,14 @@
 
 ## Current development objective
 
-Decide whether to start **WB-3 (autosave and persistence)** from `docs/WHITEBOARD_SPEC.md`. WB-0/WB-1 (`8b947cb`, docs `19ce861`) and WB-2 (HEAD) are committed, pushed to `origin/main`, and locally verified; WB-0/WB-1 V8 schema is applied to Layerbase (`v8`). No code change is required for the V7/V8 rollout.
+Review/commit **WB-3 (autosave and persistence)** and decide whether to start **WB-4: Structured Diagramming and Mind Maps** from `docs/WHITEBOARD_SPEC.md`. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), and V8 Layerbase rollout (`v8`) are complete; WB-3 is implemented and locally verified in the working tree.
+
+## WB-3 implementation status (2026-12-26, uncommitted)
+
+- Extended `canvasAdapter.ts` (`serializeExcalidrawScene` / `deserializeExcalidrawScene` with viewport `scrollX`/`scrollY`/`zoom`, `files`, background/grid settings; `getDocumentContentFingerprint` ignoring tool/menu/selection UI noise) and keyed `WhiteboardCanvas.tsx` by `boardKey` for clean board switching and server reload restoration.
+- Added `frontend/src/hooks/useWhiteboardAutosave.ts` with 1.5s debounced autosave, serialized in-flight save queuing, `expectedVersion` optimistic locking, HTTP `409` conflict handling (preserving local edits, fetching server board, offering reload or explicit overwrite), `beforeunload` + back-navigation protection, and per-user/per-board `localStorage` draft recovery.
+- Updated `WhiteboardToolbar.tsx`, `WhiteboardEditorPage.tsx`, `AuthContext.tsx` (`useOptionalAuth`), `useApi.ts`, and backend `UpdateWhiteboardRequest.java` / `WhiteboardService.java` (optional `thumbnailUrl` in `PUT /api/whiteboards/{id}`).
+- Verification (2026-12-26): backend 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend `typecheck`, `test -- --run` (49 passed across 8 files, 17 whiteboard tests), and `build` all pass.
 
 ## WB-2 implementation status (2026-12-25, pushed)
 
@@ -29,7 +36,7 @@ Decide whether to start **WB-3 (autosave and persistence)** from `docs/WHITEBOAR
 
 ## Next decision
 
-Get explicit approval before starting WB-3. Do not implement collaboration or later WB stages without approval.
+Get explicit approval before committing WB-3 or starting **WB-4: Structured Diagramming and Mind Maps**. Do not implement collaboration or later WB stages without approval.
 
 ## Relevant files
 

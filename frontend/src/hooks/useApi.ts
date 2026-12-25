@@ -458,6 +458,7 @@ export function useWhiteboard(id?: string) {
   return useQuery({
     queryKey: queryKeys.whiteboard(id),
     enabled: Boolean(id),
+    refetchOnMount: 'always',
     queryFn: async () => unwrap(await api.get<ApiEnvelope<Whiteboard>>(`/whiteboards/${id}`)),
   });
 }
@@ -477,15 +478,17 @@ export function useCreateWhiteboard() {
 export function useUpdateWhiteboard() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, title, documentData, expectedVersion }: {
+    mutationFn: async ({ id, title, documentData, thumbnailUrl, expectedVersion }: {
       id: string;
       title?: string;
       documentData?: WhiteboardDocument;
+      thumbnailUrl?: string;
       expectedVersion?: number;
     }) =>
       unwrap(await api.put<ApiEnvelope<Whiteboard>>(`/whiteboards/${id}`, {
         title,
         documentData,
+        thumbnailUrl,
         expectedVersion,
       })),
     onSuccess: (board) => {

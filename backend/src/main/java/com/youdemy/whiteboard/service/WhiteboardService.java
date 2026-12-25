@@ -75,6 +75,10 @@ public class WhiteboardService {
             validateDocument(request.documentData());
             board.setDocumentData(copyDocument(request.documentData()));
         }
+        if (request.thumbnailUrl() != null) {
+            String trimmed = request.thumbnailUrl().trim();
+            board.setThumbnailUrl(trimmed.isEmpty() ? null : trimmed);
+        }
         return toDto(whiteboardRepository.saveAndFlush(board));
     }
 

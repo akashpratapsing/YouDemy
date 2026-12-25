@@ -1,23 +1,49 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
   Grid3X3,
+  Loader2,
   Pencil,
   Redo2,
+  RefreshCw,
   Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import type { WhiteboardSaveStatus } from '@/hooks/useWhiteboardAutosave';
+import { cn, formatDateTime } from '@/lib/utils';
+
+const STATUS_META: Record<
+  WhiteboardSaveStatus,
+  { label: string; icon: typeof Cloud; className: string }
+> = {
+  loading: { label: 'Loading board…', icon: Loader2, className: 'text-muted-foreground' },
+  idle: { label: 'All changes saved', icon: CheckCircle2, className: 'text-muted-foreground' },
+  unsaved: { label: 'Unsaved changes', icon: Cloud, className: 'text-amber-600 dark:text-amber-400' },
+  saving: { label: 'Saving…', icon: Loader2, className: 'text-primary' },
+  saved: { label: 'All changes saved', icon: CheckCircle2, className: 'text-emerald-600 dark:text-emerald-400' },
+  error: { label: 'Save failed', icon: CloudOff, className: 'text-destructive' },
+  conflict: { label: 'Version conflict', icon: AlertTriangle, className: 'text-destructive' },
+};
 
 interface WhiteboardToolbarProps {
   title: string;
   version: number;
   zoomPercent: number;
   gridEnabled: boolean;
+  saveStatus?: WhiteboardSaveStatus;
+  lastSavedAt?: string | null;
+  hasUnsavedChanges?: boolean;
+  onBack?: () => void;
+  onRetrySave?: () => void;
+  onReloadFromServer?: () => void;
   onRename: (title: string) => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -33,6 +59,12 @@ export function WhiteboardToolbar({
   version,
   zoomPercent,
   gridEnabled,
+  saveStatus = 'idle',
+  lastSavedAt,
+  hasUnsavedChanges = false,
+  onBack,
+  onRetrySave,
+  onReloadFromServer,
   onRename,
   onUndo,
   onRedo,
@@ -44,6 +76,8 @@ export function WhiteboardToolbar({
 }: WhiteboardToolbarProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
+  const statusMeta = STATUS_META[saveStatus];
+  const StatusIcon = statusMeta.icon;
 
   const startEditing = () => {
     setDraft(title);
@@ -69,7 +103,15 @@ export function WhiteboardToolbar({
     <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2 shadow-sm">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Button variant="ghost" size="sm" asChild>
-          <Link to="/whiteboards">
+          <Link
+            to="/whiteboards"
+            onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+              if (hasUnsavedChanges && onBack) {
+                event.preventDefault();
+                onBack();
+              }
+            }}
+          >
             <ArrowLeft className="mr-1.5 h-4 w-4" />Whiteboards
           </Link>
         </Button>
@@ -98,6 +140,42 @@ export function WhiteboardToolbar({
           </Button>
         )}
         <span className="hidden text-xs text-muted-foreground sm:inline">v{version}</span>
+        <div className="hidden h-5 w-px bg-border md:block" />
+        <span
+          data-testid="whiteboard-save-status"
+          title={lastSavedAt ? `Last saved ${formatDateTime(lastSavedAt)}` : undefined}
+          className={cn('inline-flex items-center gap-1.5 text-xs font-medium', statusMeta.className)}
+        >
+          <StatusIcon
+            className={cn(
+              'h-3.5 w-3.5',
+              (saveStatus === 'saving' || saveStatus === 'loading') && 'animate-spin',
+            )}
+          />
+          <span>{statusMeta.label}</span>
+        </span>
+        {saveStatus === 'error' && onRetrySave ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onRetrySave}
+            className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+          >
+            <RefreshCw className="mr-1 h-3 w-3" />Retry
+          </Button>
+        ) : null}
+        {saveStatus === 'conflict' && onReloadFromServer ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onReloadFromServer}
+            className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+          >
+            <RefreshCw className="mr-1 h-3 w-3" />Reload
+          </Button>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-1">

@@ -14,6 +14,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import type { WhiteboardDocument } from '@/types/api';
 
 interface WhiteboardCanvasProps {
+  boardKey?: string;
   initialDocument?: WhiteboardDocument | null;
   onSceneChange?: (document: WhiteboardDocument) => void;
   onStateChange?: (snapshot: CanvasSnapshot) => void;
@@ -28,6 +29,7 @@ interface WhiteboardCanvasProps {
  * provides the editor chrome in WhiteboardEditorPage.
  */
 export function WhiteboardCanvas({
+  boardKey,
   initialDocument,
   onSceneChange,
   onStateChange,
@@ -67,6 +69,7 @@ export function WhiteboardCanvas({
       className="youdemy-whiteboard-canvas h-full w-full overflow-hidden rounded-xl border bg-background"
     >
       <Excalidraw
+        key={boardKey}
         initialData={initialData}
         theme={theme === 'dark' ? 'dark' : 'light'}
         zenModeEnabled

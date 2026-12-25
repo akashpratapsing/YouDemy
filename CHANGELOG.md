@@ -2,6 +2,14 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
+## Unreleased (WB-3, verified 2026-12-26)
+
+### Added — Whiteboard WB-3 autosave and persistence
+- Extended `canvasAdapter.ts` (`serializeExcalidrawScene` / `deserializeExcalidrawScene` preserving viewport `scrollX`/`scrollY`/`zoom`, `files`, background/grid settings; `getDocumentContentFingerprint` ignoring tool/menu/selection UI noise) and keyed `WhiteboardCanvas.tsx` by `boardKey` for clean board switching and server reload restoration.
+- Added `frontend/src/hooks/useWhiteboardAutosave.ts` with 1.5s debounced autosave, serialized in-flight save queuing, `expectedVersion` optimistic locking, HTTP `409` conflict recovery (preserving local edits, fetching latest server board, reload or explicit overwrite), `beforeunload` + back-navigation protection, and per-user/per-board `localStorage` draft recovery.
+- Updated `WhiteboardToolbar.tsx` (status indicator + Retry/Reload), `WhiteboardEditorPage.tsx` (conflict/recovery banners), `AuthContext.tsx` (`useOptionalAuth`), `useApi.ts`, and backend `UpdateWhiteboardRequest.java` / `WhiteboardService.java` (optional `thumbnailUrl` on `PUT /api/whiteboards/{id}`).
+- Verified locally: backend **53 tests run, 0 failures, 0 errors, 4 skipped**; frontend **49 tests passed across 8 files** (17 whiteboard tests), typecheck and production build succeed.
+
 ## 2026-12-25
 
 ### Added — Whiteboard WB-2 core canvas editing (pushed to `origin/main`)

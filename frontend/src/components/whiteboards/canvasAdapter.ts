@@ -140,6 +140,16 @@ export function deserializeExcalidrawScene(document?: WhiteboardDocument | null)
   if (typeof rawAppState.gridModeEnabled === 'boolean') {
     persistedAppState.gridModeEnabled = rawAppState.gridModeEnabled;
   }
+  if (typeof rawAppState.scrollX === 'number') {
+    persistedAppState.scrollX = rawAppState.scrollX;
+  }
+  if (typeof rawAppState.scrollY === 'number') {
+    persistedAppState.scrollY = rawAppState.scrollY;
+  }
+  const rawZoom = rawAppState.zoom as { value?: unknown } | undefined;
+  if (rawZoom && typeof rawZoom.value === 'number' && rawZoom.value > 0) {
+    persistedAppState.zoom = { value: rawZoom.value as AppState['zoom']['value'] };
+  }
 
   return {
     elements,
@@ -156,18 +166,46 @@ export function serializeExcalidrawScene(
   appState: Partial<AppState>,
   files: BinaryFiles,
 ): WhiteboardDocument {
+  const serializedAppState: Record<string, unknown> = {
+    viewBackgroundColor: appState.viewBackgroundColor,
+    gridSize: appState.gridSize,
+    ...(typeof appState.gridModeEnabled === 'boolean'
+      ? { gridModeEnabled: appState.gridModeEnabled }
+      : {}),
+    ...(typeof appState.scrollX === 'number' ? { scrollX: appState.scrollX } : {}),
+    ...(typeof appState.scrollY === 'number' ? { scrollY: appState.scrollY } : {}),
+    ...(typeof appState.zoom?.value === 'number' ? { zoom: { value: appState.zoom.value } } : {}),
+  };
+
   return {
     schemaVersion: 1,
     elements: elements.filter((el) => !el.isDeleted) as unknown as Record<string, unknown>[],
-    appState: {
-      viewBackgroundColor: appState.viewBackgroundColor,
-      gridSize: appState.gridSize,
-      ...(typeof appState.gridModeEnabled === 'boolean'
-        ? { gridModeEnabled: appState.gridModeEnabled }
-        : {}),
-    },
-    files: files as unknown as Record<string, unknown>,
+    appState: serializedAppState,
+    files: (files ?? {}) as unknown as Record<string, unknown>,
   };
+}
+
+/**
+ * Produces a stable fingerprint of meaningful persisted board content (elements,
+ * files, and canvas background/grid settings), ignoring tool/menu/selection/pan/zoom
+ * UI noise so irrelevant interactions never trigger autosave.
+ */
+export function getDocumentContentFingerprint(document?: WhiteboardDocument | null): string {
+  if (!document) return 'empty';
+  const elements = Array.isArray(document.elements)
+    ? document.elements.filter((el) => !(el as { isDeleted?: boolean }).isDeleted)
+    : [];
+  const appState = document.appState ?? {};
+  return JSON.stringify({
+    schemaVersion: document.schemaVersion ?? 1,
+    elements,
+    appState: {
+      viewBackgroundColor: appState.viewBackgroundColor ?? '#ffffff',
+      gridSize: typeof appState.gridSize === 'number' ? appState.gridSize : 20,
+      gridModeEnabled: Boolean(appState.gridModeEnabled),
+    },
+    files: document.files ?? {},
+  });
 }
 
 function readStyle(
