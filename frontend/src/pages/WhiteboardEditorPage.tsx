@@ -59,9 +59,13 @@ export function WhiteboardEditorPage() {
   const { mutateAsync: renameWhiteboard } = usePatchWhiteboard();
   const { mutateAsync: updateWhiteboard } = useUpdateWhiteboard();
 
+  const recoveryScope = auth
+    ? (auth.isLoading || !auth.user?.id ? null : auth.user.id)
+    : 'anon';
+
   const autosave = useWhiteboardAutosave({
     whiteboardId,
-    userId: auth?.user?.id,
+    recoveryScope,
     serverBoard: whiteboard,
     isLoading,
     isError,

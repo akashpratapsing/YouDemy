@@ -21,7 +21,7 @@ export interface LocalRecoverySnapshot {
 
 interface UseWhiteboardAutosaveOptions {
   whiteboardId?: string;
-  userId?: string | null;
+  recoveryScope?: string | null;
   serverBoard?: Whiteboard | null;
   isLoading: boolean;
   isError: boolean;
@@ -38,16 +38,17 @@ interface UseWhiteboardAutosaveOptions {
 
 const DEFAULT_DEBOUNCE_MS = 1500;
 
-function recoveryStorageKey(userId: string | null | undefined, whiteboardId: string): string {
-  return `youdemy.wb.recovery.${userId || 'anon'}.${whiteboardId}`;
+function recoveryStorageKey(recoveryScope: string, whiteboardId: string): string {
+  return `youdemy.wb.recovery.${recoveryScope}.${whiteboardId}`;
 }
 
 function readLocalRecovery(
-  userId: string | null | undefined,
+  recoveryScope: string | null | undefined,
   whiteboardId: string,
 ): LocalRecoverySnapshot | null {
+  if (!recoveryScope) return null;
   try {
-    const raw = window.localStorage.getItem(recoveryStorageKey(userId, whiteboardId));
+    const raw = window.localStorage.getItem(recoveryStorageKey(recoveryScope, whiteboardId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<LocalRecoverySnapshot>;
     if (!parsed || !parsed.documentData || typeof parsed.baseVersion !== 'number') {
@@ -64,13 +65,14 @@ function readLocalRecovery(
 }
 
 function writeLocalRecovery(
-  userId: string | null | undefined,
+  recoveryScope: string | null | undefined,
   whiteboardId: string,
   snapshot: LocalRecoverySnapshot,
 ): void {
+  if (!recoveryScope) return;
   try {
     window.localStorage.setItem(
-      recoveryStorageKey(userId, whiteboardId),
+      recoveryStorageKey(recoveryScope, whiteboardId),
       JSON.stringify(snapshot),
     );
   } catch {
@@ -78,9 +80,10 @@ function writeLocalRecovery(
   }
 }
 
-function clearLocalRecovery(userId: string | null | undefined, whiteboardId: string): void {
+function clearLocalRecovery(recoveryScope: string | null | undefined, whiteboardId: string): void {
+  if (!recoveryScope) return;
   try {
-    window.localStorage.removeItem(recoveryStorageKey(userId, whiteboardId));
+    window.localStorage.removeItem(recoveryStorageKey(recoveryScope, whiteboardId));
   } catch {
     // Ignore storage errors.
   }
@@ -88,7 +91,7 @@ function clearLocalRecovery(userId: string | null | undefined, whiteboardId: str
 
 export function useWhiteboardAutosave({
   whiteboardId,
-  userId,
+  recoveryScope,
   serverBoard,
   isLoading,
   isError,
@@ -119,6 +122,11 @@ export function useWhiteboardAutosave({
   statusRef.current = status;
   activeBoardIdRef.current = whiteboardId;
 
+  const updateStatus = useCallback((next: WhiteboardSaveStatus) => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
+
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -142,16 +150,16 @@ export function useWhiteboardAutosave({
     setRestoredDocument(null);
     setVersion(0);
     setLastSavedAt(null);
-    setStatus(whiteboardId ? 'loading' : 'idle');
-  }, [whiteboardId, clearTimer]);
+    updateStatus(whiteboardId ? 'loading' : 'idle');
+  }, [whiteboardId, clearTimer, updateStatus]);
 
   useEffect(() => {
     if (isLoading && !loadedBoardIdRef.current) {
-      setStatus('loading');
+      updateStatus('loading');
     } else if (isError && !loadedBoardIdRef.current) {
-      setStatus('error');
+      updateStatus('error');
     }
-  }, [isLoading, isError]);
+  }, [isLoading, isError, updateStatus]);
 
   const applyServerBoard = useCallback((board: Whiteboard) => {
     clearTimer();
@@ -168,30 +176,32 @@ export function useWhiteboardAutosave({
     setRestoredDocument(board.documentData);
     setRestorationKey((prev) => prev + 1);
     setConflictServerBoard(null);
-    setStatus('idle');
+    updateStatus('idle');
 
     // Allow Excalidraw's initial mount onChange to settle without marking dirty.
     setTimeout(() => {
       restoringRef.current = false;
     }, 0);
-  }, [clearTimer]);
+  }, [clearTimer, updateStatus]);
 
   // Initial board restoration when fetched from the backend.
   useEffect(() => {
     if (!serverBoard || !whiteboardId || serverBoard.id !== whiteboardId) return;
-    if (loadedBoardIdRef.current === serverBoard.id) {
+    if (loadedBoardIdRef.current !== serverBoard.id) {
+      applyServerBoard(serverBoard);
+    } else if (!dirtyRef.current && !inFlightRef.current && serverBoard.version > versionRef.current) {
       // Sync version if metadata (e.g., title) was patched externally while clean.
-      if (!dirtyRef.current && !inFlightRef.current && serverBoard.version > versionRef.current) {
-        versionRef.current = serverBoard.version;
-        setVersion(serverBoard.version);
-        setLastSavedAt(serverBoard.updatedAt ?? null);
-      }
-      return;
+      versionRef.current = serverBoard.version;
+      setVersion(serverBoard.version);
+      setLastSavedAt(serverBoard.updatedAt ?? null);
     }
+  }, [serverBoard, whiteboardId, applyServerBoard]);
 
-    applyServerBoard(serverBoard);
-
-    const local = readLocalRecovery(userId, serverBoard.id);
+  // Check local recovery separately once both serverBoard and recoveryScope are ready.
+  useEffect(() => {
+    if (!serverBoard || !whiteboardId || serverBoard.id !== whiteboardId || !recoveryScope) return;
+    if (dirtyRef.current) return;
+    const local = readLocalRecovery(recoveryScope, serverBoard.id);
     if (
       local &&
       getDocumentContentFingerprint(local.documentData) !==
@@ -199,9 +209,9 @@ export function useWhiteboardAutosave({
     ) {
       setRecoveryPrompt(local);
     } else if (local) {
-      clearLocalRecovery(userId, serverBoard.id);
+      clearLocalRecovery(recoveryScope, serverBoard.id);
     }
-  }, [serverBoard, whiteboardId, userId, applyServerBoard]);
+  }, [serverBoard, whiteboardId, recoveryScope]);
 
   const flushSave = useCallback(async (): Promise<boolean> => {
     const boardId = activeBoardIdRef.current;
@@ -223,7 +233,7 @@ export function useWhiteboardAutosave({
 
     inFlightRef.current = true;
     pendingAfterSaveRef.current = false;
-    setStatus('saving');
+    updateStatus('saving');
 
     try {
       const saved = await saveBoard({
@@ -247,14 +257,14 @@ export function useWhiteboardAutosave({
       const currentFingerprint = getDocumentContentFingerprint(latestDocumentRef.current);
       if (pendingAfterSaveRef.current || currentFingerprint !== fingerprintToSave) {
         dirtyRef.current = true;
-        setStatus('unsaved');
+        updateStatus('unsaved');
         timerRef.current = setTimeout(() => {
           void flushSave();
         }, debounceMs);
       } else {
         dirtyRef.current = false;
-        clearLocalRecovery(userId, boardId);
-        setStatus('saved');
+        clearLocalRecovery(recoveryScope, boardId);
+        updateStatus('saved');
       }
       return true;
     } catch (error) {
@@ -264,7 +274,7 @@ export function useWhiteboardAutosave({
       }
 
       dirtyRef.current = true;
-      writeLocalRecovery(userId, boardId, {
+      writeLocalRecovery(recoveryScope, boardId, {
         documentData: docToSave,
         baseVersion: expectedVersion,
         savedAt: new Date().toISOString(),
@@ -273,7 +283,7 @@ export function useWhiteboardAutosave({
       if (isConflictError(error)) {
         clearTimer();
         pendingAfterSaveRef.current = false;
-        setStatus('conflict');
+        updateStatus('conflict');
         toast.error(getErrorMessage(error));
         try {
           const latest = unwrap(await api.get<ApiEnvelope<Whiteboard>>(`/whiteboards/${boardId}`));
@@ -284,12 +294,12 @@ export function useWhiteboardAutosave({
           // Conflict banner remains actionable even if background fetch fails.
         }
       } else {
-        setStatus('error');
+        updateStatus('error');
         toast.error(getErrorMessage(error));
       }
       return false;
     }
-  }, [clearTimer, debounceMs, saveBoard, userId]);
+  }, [clearTimer, debounceMs, recoveryScope, saveBoard, updateStatus]);
 
   const scheduleSave = useCallback(() => {
     clearTimer();
@@ -321,7 +331,7 @@ export function useWhiteboardAutosave({
 
     const boardId = activeBoardIdRef.current;
     if (boardId) {
-      writeLocalRecovery(userId, boardId, {
+      writeLocalRecovery(recoveryScope, boardId, {
         documentData: document,
         baseVersion: versionRef.current,
         savedAt: new Date().toISOString(),
@@ -332,9 +342,9 @@ export function useWhiteboardAutosave({
       return;
     }
 
-    setStatus('unsaved');
+    updateStatus('unsaved');
     scheduleSave();
-  }, [scheduleSave, userId]);
+  }, [recoveryScope, scheduleSave, updateStatus]);
 
   const restoreLocalRecovery = useCallback(() => {
     if (!recoveryPrompt || !activeBoardIdRef.current) return;
@@ -344,33 +354,33 @@ export function useWhiteboardAutosave({
     setRestoredDocument(recoveryPrompt.documentData);
     setRestorationKey((prev) => prev + 1);
     setRecoveryPrompt(null);
-    setStatus('unsaved');
+    updateStatus('unsaved');
     scheduleSave();
     setTimeout(() => {
       restoringRef.current = false;
     }, 0);
-  }, [recoveryPrompt, scheduleSave]);
+  }, [recoveryPrompt, scheduleSave, updateStatus]);
 
   const discardLocalRecovery = useCallback(() => {
     if (!activeBoardIdRef.current) return;
-    clearLocalRecovery(userId, activeBoardIdRef.current);
+    clearLocalRecovery(recoveryScope, activeBoardIdRef.current);
     setRecoveryPrompt(null);
-  }, [userId]);
+  }, [recoveryScope]);
 
   const reloadFromServer = useCallback(async () => {
     const boardId = activeBoardIdRef.current;
     if (!boardId) return;
     clearTimer();
-    clearLocalRecovery(userId, boardId);
+    clearLocalRecovery(recoveryScope, boardId);
     try {
-      const latest = conflictServerBoard ?? unwrap(await api.get<ApiEnvelope<Whiteboard>>(`/whiteboards/${boardId}`));
+      const latest = unwrap(await api.get<ApiEnvelope<Whiteboard>>(`/whiteboards/${boardId}`));
       applyServerBoard(latest);
       await refetchBoard();
       toast.success('Loaded latest whiteboard from server.');
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
-  }, [applyServerBoard, clearTimer, conflictServerBoard, refetchBoard, userId]);
+  }, [applyServerBoard, clearTimer, recoveryScope, refetchBoard]);
 
   const overwriteServerWithLocal = useCallback(async () => {
     const boardId = activeBoardIdRef.current;
@@ -378,13 +388,13 @@ export function useWhiteboardAutosave({
     try {
       const latest = conflictServerBoard ?? unwrap(await api.get<ApiEnvelope<Whiteboard>>(`/whiteboards/${boardId}`));
       versionRef.current = latest.version;
-      setStatus('unsaved');
+      updateStatus('unsaved');
       setConflictServerBoard(null);
       await flushSave();
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
-  }, [conflictServerBoard, flushSave]);
+  }, [conflictServerBoard, flushSave, updateStatus]);
 
   // Flush pending changes when unmounting the editor (best-effort) unless in conflict.
   useEffect(() => {

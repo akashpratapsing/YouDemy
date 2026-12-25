@@ -700,4 +700,125 @@ describe('whiteboard autosave and persistence (WB-3)', () => {
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1), { timeout: 3000 });
     expect(window.localStorage.getItem('youdemy.wb.recovery.anon.wb-1')).toBeNull();
   });
+
+  it('supports Save my version anyway and preserves local work on a second 409 conflict', async () => {
+    const get = renderEditor();
+    await screen.findByText('Architecture Diagram');
+    const user = userEvent.setup();
+
+    const makeConflict = () => Object.assign(new Error('Conflict'), {
+      isAxiosError: true,
+      response: { status: 409, data: { message: 'Version conflict' } },
+    });
+
+    const put = vi.spyOn(api, 'put')
+      .mockRejectedValueOnce(makeConflict())
+      .mockRejectedValueOnce(makeConflict())
+      .mockResolvedValueOnce({
+        data: envelope({
+          ...boards[0],
+          version: 7,
+          documentData: {
+            schemaVersion: 1,
+            elements: [{ id: 'local-shape', type: 'rectangle' }],
+            appState: {},
+            files: {},
+          },
+        }),
+      } as never);
+
+    let serverVersion = 5;
+    get.mockImplementation(((url: string) => {
+      if (url === '/whiteboards/wb-1') {
+        return Promise.resolve({
+          data: envelope({
+            ...boards[0],
+            version: serverVersion,
+            documentData: {
+              schemaVersion: 1,
+              elements: [{ id: 'server-shape', type: 'diamond' }],
+              appState: {},
+              files: {},
+            },
+          }),
+        } as never);
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    }) as never);
+
+    emitSceneChange([{ id: 'local-shape', type: 'rectangle' }], defaultAppState);
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('server is at v5'), { timeout: 3000 });
+
+    // Simulate another server update before user clicks "Save my version anyway".
+    serverVersion = 6;
+    await user.click(screen.getByRole('button', { name: /save my version anyway/i }));
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    expect(put).toHaveBeenNthCalledWith(2, '/whiteboards/wb-1', expect.objectContaining({
+      expectedVersion: 5,
+    }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('server is at v6'));
+
+    // Local draft is still preserved and succeeds on retry against v6.
+    await user.click(screen.getByRole('button', { name: /save my version anyway/i }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(3));
+    expect(put).toHaveBeenNthCalledWith(3, '/whiteboards/wb-1', expect.objectContaining({
+      expectedVersion: 6,
+      documentData: expect.objectContaining({
+        elements: [{ id: 'local-shape', type: 'rectangle' }],
+      }),
+    }));
+    expect(await screen.findByText('v7')).toBeInTheDocument();
+  });
+
+  it('does not warn on beforeunload when clean and isolates state when switching boards', async () => {
+    vi.spyOn(api, 'get').mockImplementation(((url: string) => {
+      if (url === '/whiteboards/wb-1') {
+        return Promise.resolve({
+          data: envelope({
+            ...boards[0],
+            documentData: { schemaVersion: 1, elements: [{ id: 'b1-el', type: 'rectangle' }], appState: {}, files: {} },
+          }),
+        } as never);
+      }
+      if (url === '/whiteboards/wb-2') {
+        return Promise.resolve({
+          data: envelope({
+            ...boards[1],
+            documentData: { schemaVersion: 1, elements: [], appState: {}, files: {} },
+          }),
+        } as never);
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    }) as never);
+
+    const { unmount } = renderRoute(
+      <ThemeProvider><WhiteboardEditorPage /></ThemeProvider>,
+      {
+        route: '/whiteboards/wb-1',
+        path: '/whiteboards/:whiteboardId',
+      },
+    );
+    await screen.findByText('Architecture Diagram');
+
+    const cleanUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+
+    // Dirty wb-1, then switch to wb-2 without leaking wb-1's draft.
+    emitSceneChange([{ id: 'b1-el', type: 'rectangle' }, { id: 'b1-new', type: 'ellipse' }], defaultAppState);
+    expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('Unsaved changes');
+
+    unmount();
+    renderRoute(
+      <ThemeProvider><WhiteboardEditorPage /></ThemeProvider>,
+      {
+        route: '/whiteboards/wb-2',
+        path: '/whiteboards/:whiteboardId',
+      },
+    );
+    await screen.findByText('Mind Map');
+    expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('All changes saved');
+    expect(window.localStorage.getItem('youdemy.wb.recovery.anon.wb-2')).toBeNull();
+  });
 });
