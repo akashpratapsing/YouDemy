@@ -2,6 +2,14 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
+## 2026-12-25
+
+### Added — Whiteboard WB-2 core canvas editing (pushed to `origin/main`)
+- Replaced the minimal editor shell with YouDemy-styled editor chrome around Excalidraw 0.18.1 in zen mode: `WhiteboardToolbar.tsx` (back link, title rename, undo/redo, zoom in/out/reset/fit, grid), `WhiteboardToolPalette.tsx` (select, pan, freedraw, eraser, rectangle, diamond, ellipse, line, arrow, text, sticky note, delete selection), `WhiteboardPropertiesPanel.tsx` (contextual stroke/fill/width/fill-style/opacity/text-size controls), and blank-canvas guidance.
+- Extended `canvasAdapter.ts` as the sole canvas-engine boundary with tool/style presets, sticky-note solid-fill rectangle preset (Excalidraw bound-text editing), selection styling/deletion (including bound text) via `updateScene` + `CaptureUpdateAction`, native Excalidraw shortcut dispatch for undo/redo/zoom (single history stack), grid toggle, and `scrollToContent` fit-to-content.
+- Kept backend, migrations, API contract, and document serialization format unchanged; canvas autosave/persistence remains deferred to WB-3. Title rename uses the existing `PATCH /api/whiteboards/{id}`.
+- Verified locally: backend **53 tests run, 0 failures, 0 errors, 4 skipped**; frontend **44 tests passed across 8 files** (12 whiteboard tests), typecheck and production build succeed. Docker-only Testcontainers tests remain skipped locally.
+
 ## 2026-12-24
 
 ### Added — Whiteboard WB-0/WB-1 foundation and dashboard CRUD (`8b947cb`, pushed to `origin/main`)

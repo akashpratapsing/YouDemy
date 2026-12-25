@@ -1,10 +1,10 @@
 # CURRENT_STATUS.md
 
-Verified against the source tree, local test runs (2026-12-23/24), and the configured Layerbase PostgreSQL database (last checked 2026-12-24). For agent rules see `AGENTS.md`; for the immediate next step see `NEXT_TASK.md`; for verified history see `CHANGELOG.md`.
+Verified against the source tree, local test runs (2026-12-23/24 and 2026-12-25), and the configured Layerbase PostgreSQL database (last checked 2026-12-24). For agent rules see `AGENTS.md`; for the immediate next step see `NEXT_TASK.md`; for verified history see `CHANGELOG.md`.
 
 ## Development stage
 
-Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections, collections-only `/notes` page) with **whiteboard WB-0/WB-1 foundation and dashboard CRUD implemented, locally verified, pushed, and applied to Layerbase (`v8`)**. Latest commits: `19ce861 docs: reflect WB-0/WB-1 commit and push status` and `8b947cb feat(whiteboards): add independent WB-0/WB-1 foundation and dashboard CRUD (V8)` on `main`, pushed to `origin/main`.
+Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections, collections-only `/notes` page) with **whiteboard WB-0/WB-1 foundation and dashboard CRUD implemented, locally verified, pushed, and applied to Layerbase (`v8`)**, plus **WB-2 core canvas editing implemented, locally verified, and pushed**. Latest commits: `feat(whiteboards): implement WB-2 core canvas editing tools and editor chrome` (HEAD), `19ce861 docs: reflect WB-0/WB-1 commit and push status`, and `8b947cb feat(whiteboards): add independent WB-0/WB-1 foundation and dashboard CRUD (V8)` on `main`, pushed to `origin/main`.
 
 ## Completed features (verified in source)
 
@@ -15,6 +15,7 @@ Feature-complete learning tracker (playlists, progress, independent notes, hiera
 - **Hierarchical note collections (V6, committed)**: user-owned tree, unlimited nesting, case-insensitive unique sibling names, cycle prevention in service and PostgreSQL trigger, note assign/move/unassign, safe deletion (reparent direct children, unassign direct notes, never delete notes), Collections explorer in `frontend/src/components/notes/CollectionExplorer.tsx` with breadcrumbs/search. `/notes` always opens the Collections explorer (By playlist view removed); `?view=collections&collection=<uuid>` remains supported for existing links.
 - **Automatic playlist collections (V7, committed & pushed in `fc154c7`)**: one stable root collection per `(user_id, playlist_id)` via `NoteCollectionService.ensurePlaylistCollection`; import/re-import/resync create or reuse it; resync syncs its name unless `name_customized = true` (set by explicit collection rename); `NoteService.createNote` and `saveVideoNote` auto-assign new playlist/video notes when no collection was chosen, while standalone notes stay unorganized and explicit `collectionId`/`PATCH /api/notes/{id}/collection` win; removing a playlist preserves collections, nested folders, and notes, and re-import reuses the same collection ID; V7 migration backfills existing playlists and unorganized playlist notes.
 - **Whiteboards WB-0/WB-1 (committed & pushed in `8b947cb`, locally verified)**: independent module with V8 `whiteboards` table (JSONB `document_data`, `@Version`, no learning FKs), `WhiteboardController`/`Service`/`Repository`/`Entity`/DTOs enforcing per-user ownership and ≤5 MB shape-checked documents, `/whiteboards` dashboard (create/open/rename/duplicate/delete, search, sort, grid/list), lazy `/whiteboards/:whiteboardId` editor shell with a minimal Excalidraw canvas prototype behind `canvasAdapter.ts` (`@excalidraw/excalidraw@0.18.1`, MIT), and TanStack Query hooks.
+- **Whiteboards WB-2 (pushed)**: YouDemy-styled editor chrome around Excalidraw 0.18.1 zen canvas (`WhiteboardToolbar`, `WhiteboardToolPalette`, `WhiteboardPropertiesPanel`), infinite pan/zoom with zoom in/out/reset/fit and grid toggle, freehand drawing, individual element eraser, rectangle/diamond/ellipse/line/arrow/text/sticky-note tools, selection/move/resize/delete, contextual stroke/fill/width/fill-style/opacity/text-size controls for new and selected elements, blank-canvas guidance, and single native Excalidraw history for undo/redo. Canvas-engine calls stay isolated in `canvasAdapter.ts`; board rename uses existing `PATCH /api/whiteboards/{id}`, and canvas autosave/persistence remains deferred to WB-3.
 - **Frontend/infra**: responsive dashboard/library/learning/notes/settings/whiteboards pages, light/dark theme, TanStack Query hooks, Axios token/error handling, lazy routes, Dockerfiles, Nginx SPA fallback, Compose, `.env.example`, file-backed H2 `local` profile.
 
 ## Partially implemented / unverified features
@@ -27,7 +28,7 @@ Feature-complete learning tracker (playlists, progress, independent notes, hiera
 
 ## Pending features
 
-Per `docs/WHITEBOARD_SPEC.md`, WB-2 (core canvas editor/toolbars), WB-3 (autosave and persistence), WB-4 (hybrid diagramming/mind maps), WB-5 (layers/alignment), WB-6 (PNG/SVG/PDF export), and WB-7 (stabilization) are not implemented. Do not start WB-2 until WB-0/WB-1 are approved.
+Per `docs/WHITEBOARD_SPEC.md`, WB-3 (autosave and persistence), WB-4 (hybrid diagramming/mind maps), WB-5 (layers/alignment), WB-6 (PNG/SVG/PDF export), and WB-7 (stabilization) are not implemented. Canvas changes in WB-2 are not saved to the backend yet (deferred to WB-3).
 
 ## Known bugs
 
@@ -44,12 +45,12 @@ Per `docs/WHITEBOARD_SPEC.md`, WB-2 (core canvas editor/toolbars), WB-3 (autosav
 - Testcontainers pins `postgres:16-alpine` while the configured Layerbase database runs PostgreSQL 19.0.
 - `backend/data/youdemy.mv.db` (file-backed H2 local data) exists in the working tree and is gitignored; do not commit or delete it without confirmation.
 
-## Existing test status (executed 2026-12-23/24)
+## Existing test status (executed 2026-12-23/24 and 2026-12-25 with WB-2)
 
 Backend (`cd backend && ./mvnw.cmd test`): **53 tests run, 0 failures, 0 errors, 4 skipped** (skipped = Docker-only `PostgresMigrationTest` 3 + `V7BackfillMigrationTest` 1).
 - `AuthIntegrationTest` 5, `DatabaseUrlEnvironmentPostProcessorTest` 7, `EnvFileImportTest` 1, `NoteCollectionIntegrationTest` 6, `NotesIntegrationTest` 9, `PlaylistCollectionIntegrationTest` 6, `PlaylistIntegrationTest` 7, `WhiteboardIntegrationTest` 5, `YouTubeUrlParserTest` 3.
 
-Frontend (`cd frontend && npm run -s typecheck`, `npm run -s test -- --run`, `npm run -s build`): **37 tests passed across 8 files** (5 whiteboard tests), TypeScript check and production build succeed (React Router future-flag warnings in test stderr only).
+Frontend (`cd frontend && npm run -s typecheck`, `npm run -s test -- --run`, `npm run -s build`): **44 tests passed across 8 files** (12 whiteboard tests, including WB-2 tool/style/selection/shortcut/guidance coverage), TypeScript check and production build succeed (React Router future-flag warnings in test stderr only).
 
 ## Database and migration status
 
@@ -75,6 +76,6 @@ Migrations on disk: `V1__initial_schema.sql`, `V2__add_created_at_to_user_video_
 
 ## Unfinished work / rollout
 
-V7, the collections-only `/notes` UI, and whiteboard WB-0/WB-1 (V8 + backend + frontend + spec/docs) are committed and pushed (`fc154c7`, `82a7dcb`, `2de82ab`, `8b947cb`); the working tree is clean.
+V7, the collections-only `/notes` UI, whiteboard WB-0/WB-1 (V8 + backend + frontend + spec/docs), and WB-2 core canvas editing are committed and pushed (`fc154c7`, `82a7dcb`, `2de82ab`, `8b947cb`, and HEAD); the working tree is clean. WB-2 is frontend-only with no backend, migration, or API changes.
 
 V7 and V8 are applied and verified on Layerbase (`v8`). Remaining unverified items are Docker-only Testcontainers migration tests, Compose stack startup, live YouTube import/resync, and Render dashboard settings/redeploy. See `NEXT_TASK.md` for the recommended next action.

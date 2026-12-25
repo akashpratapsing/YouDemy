@@ -37,11 +37,11 @@ The project is a production-oriented monorepo:
 - Playlist notes default into their playlist's collection; standalone notes stay unorganized unless assigned; manual moves and unassigning remain available
 - Removing a playlist or deleting a collection never deletes notes or subcollections
 
-### Whiteboards (WB-0 / WB-1 foundation)
+### Whiteboards (WB-0 / WB-1 / WB-2)
 - Independent `/whiteboards` section with no dependency on playlists, videos, notes, or note collections
 - Create, open, rename, duplicate, and delete boards; search, sort, and grid/list views
 - User-owned JSONB canvas documents with optimistic versioning and per-user ownership checks
-- Minimal Excalidraw canvas prototype behind `frontend/src/components/whiteboards/canvasAdapter.ts` (full editor tools, autosave, and export are planned for WB-2–WB-6)
+- Core canvas editor behind `frontend/src/components/whiteboards/canvasAdapter.ts`: infinite pan/zoom with reset/fit and grid, freehand drawing, element eraser, shapes (rectangle/diamond/ellipse/line/arrow), text and sticky notes, selection/move/resize/delete, contextual styling, and Excalidraw-native undo/redo (autosave, diagramming, layers, and export are planned for WB-3–WB-6)
 
 ### UI/UX
 - Responsive premium dashboard with light/dark themes

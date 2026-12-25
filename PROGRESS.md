@@ -1,6 +1,6 @@
 # YouDemy – Implementation Progress
 
-Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
+Last updated: 2026-12-25 (see `CURRENT_STATUS.md` for live status)
 
 ## Project Plan
 
@@ -27,11 +27,12 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 | 6 – Main Frontend | Complete | Dashboard, library, import dialog, two-panel learning page, YouTube IFrame player, search/filters/sorting, recent/completed/settings, dark mode, lazy-loaded routes. |
 | 7 – Dashboard / UX | Complete | Continue-learning cards, stats, recent activity, skeleton/empty/error states, toast feedback, responsive layouts. |
 | 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Playlist/Video/Recently Updated filters, search, sort, pagination, standalone + playlist notes, video notes with parent playlist context, structured JSON editor, autosave states, detach, delete, ownership validation, V3/V4 migration/backfill. |
-| 9 – Testing | Complete | 53 backend tests (4 Docker-dependent skips), 37 frontend tests, TypeScript check and production build pass. |
+| 9 – Testing | Complete | 53 backend tests (4 Docker-dependent skips), 44 frontend tests, TypeScript check and production build pass. |
 | 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V8 applied and verified on Layerbase (`v8`); Compose stack not started locally (no Docker daemon). |
 | 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, and Collections-only `/notes` explorer with breadcrumbs and search. |
 | 12 – Automatic Playlist Collections | Complete | One stable root collection per `(user_id, playlist_id)`, automatic assignment for playlist notes, resync name sync unless user customized, preservation on playlist removal, V7 backfill for existing playlists/notes, and per-user isolation. |
-| 13 – Whiteboards WB-0/WB-1 | Complete (`8b947cb`, pushed) | Independent user-owned boards with V8 JSONB schema, optimistic locking, `/api/whiteboards` CRUD + duplicate, `/whiteboards` dashboard, and minimal Excalidraw editor shell. WB-2+ deferred. |
+| 13 – Whiteboards WB-0/WB-1 | Complete (`8b947cb`, pushed) | Independent user-owned boards with V8 JSONB schema, optimistic locking, `/api/whiteboards` CRUD + duplicate, `/whiteboards` dashboard, and minimal Excalidraw editor shell. |
+| 14 – Whiteboards WB-2 | Complete (pushed) | YouDemy editor chrome (top toolbar, tool palette, contextual properties, blank-canvas guidance), infinite pan/zoom/fit/grid, freehand/eraser/shapes/text/sticky notes, selection and styling, native Excalidraw undo/redo history. Canvas autosave/persistence deferred to WB-3. |
 
 ## Implemented Features
 
@@ -66,7 +67,7 @@ Last updated: 2026-12-22 (see `CURRENT_STATUS.md` for live status)
 - Recently watched, completed videos, settings pages; light/dark theme; toast feedback.
 - TanStack Query data layer, Axios client, React Router, Lucide icons, shadcn-style UI primitives.
 - Route-level lazy loading and manual vendor chunks to keep the initial bundle small.
-- Whiteboards dashboard (`/whiteboards`: create/open/rename/duplicate/delete, search, sort, grid/list) and minimal `/whiteboards/:whiteboardId` editor shell with an Excalidraw canvas adapter; toolbars, autosave, and export are deferred to WB-2+.
+- Whiteboards dashboard (`/whiteboards`: create/open/rename/duplicate/delete, search, sort, grid/list) and `/whiteboards/:whiteboardId` editor with YouDemy toolbar, tool palette, contextual properties panel, blank-canvas guidance, and an Excalidraw canvas adapter (`canvasAdapter.ts`); canvas autosave and export are deferred to WB-3/WB-6.
 
 ### Infrastructure and documentation
 - Multi-stage `backend/Dockerfile` and `frontend/Dockerfile`, plus `.dockerignore` files.
