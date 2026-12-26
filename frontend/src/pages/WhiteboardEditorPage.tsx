@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, History, PenTool, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,6 +7,8 @@ import {
   DEFAULT_STICKY_COLOR,
   DEFAULT_STROKE_COLOR,
   applyCanvasStyle,
+  applyConnectorAppearance,
+  connectSelectedCanvasElements,
   deleteSelectedCanvasElements,
   dispatchCanvasShortcut,
   getStyleCapabilities,
@@ -16,11 +18,22 @@ import {
   toggleCanvasGrid,
   zoomCanvasToFit,
   type CanvasSnapshot,
+  type ConnectorStylePatch,
   type WhiteboardSceneApi,
   type WhiteboardTool,
 } from '@/components/whiteboards/canvasAdapter';
 import { WhiteboardCanvas } from '@/components/whiteboards/WhiteboardCanvas';
+import { WhiteboardMindMapBar } from '@/components/whiteboards/WhiteboardMindMapBar';
 import { WhiteboardPropertiesPanel } from '@/components/whiteboards/WhiteboardPropertiesPanel';
+import {
+  addMindMapChild,
+  addMindMapParent,
+  addMindMapSibling,
+  createMindMapRoot,
+  deleteMindMapSelection,
+  getSelectedMindMapNodeId,
+  layoutMindMap,
+} from '@/components/whiteboards/mindMapService';
 import { WhiteboardToolbar } from '@/components/whiteboards/WhiteboardToolbar';
 import { WhiteboardToolPalette } from '@/components/whiteboards/WhiteboardToolPalette';
 import { Button } from '@/components/ui/button';
@@ -44,6 +57,14 @@ const INITIAL_SNAPSHOT: CanvasSnapshot = {
     fillStyle: 'hachure',
     opacity: 100,
     fontSize: 20,
+  },
+  connector: { shape: 'curved', direction: 'end' },
+  mindMap: {
+    addChild: false,
+    addSibling: false,
+    addParent: false,
+    autoLayout: false,
+    connect: false,
   },
 };
 
@@ -146,8 +167,107 @@ export function WhiteboardEditorPage() {
   }, []);
 
   const handleDeleteSelection = useCallback(() => {
-    if (apiRef.current) deleteSelectedCanvasElements(apiRef.current);
+    const api = apiRef.current;
+    if (!api) return;
+    if (!deleteMindMapSelection(api)) deleteSelectedCanvasElements(api);
   }, []);
+
+  const handleStartMindMap = useCallback(() => {
+    if (apiRef.current) createMindMapRoot(apiRef.current);
+  }, []);
+
+  const handleAddChild = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const nodeId = getSelectedMindMapNodeId(api);
+    if (nodeId) {
+      addMindMapChild(api, nodeId);
+    } else {
+      toast.info('Select a mind map node first.');
+    }
+  }, []);
+
+  const handleAddSibling = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const nodeId = getSelectedMindMapNodeId(api);
+    if (nodeId) {
+      if (!addMindMapSibling(api, nodeId)) {
+        toast.info('A central topic cannot have a sibling. Add a parent first.');
+      }
+    } else {
+      toast.info('Select a mind map node first.');
+    }
+  }, []);
+
+  const handleAddParent = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const nodeId = getSelectedMindMapNodeId(api);
+    if (nodeId) {
+      addMindMapParent(api, nodeId);
+    } else {
+      toast.info('Select a mind map node first.');
+    }
+  }, []);
+
+  const handleAutoLayout = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const nodeId = getSelectedMindMapNodeId(api);
+    if (nodeId) {
+      layoutMindMap(api, nodeId);
+    } else {
+      toast.info('Select a mind map node to arrange.');
+    }
+  }, []);
+
+  const handleConnect = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    if (!connectSelectedCanvasElements(api)) {
+      toast.info('Select two shapes to connect.');
+    }
+  }, []);
+
+  const handleConnectorChange = useCallback((patch: ConnectorStylePatch) => {
+    if (apiRef.current) applyConnectorAppearance(apiRef.current, patch);
+    setSnapshot((previous) => ({
+      ...previous,
+      connector: {
+        shape: patch.shape ?? previous.connector.shape,
+        direction: patch.direction ?? previous.connector.direction,
+      },
+    }));
+  }, []);
+
+  /**
+   * Tab adds a child, Enter adds a sibling — suppressed while editing text or
+   * interacting with any input/textarea/editable element.
+   */
+  const handleCanvasKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab' && event.key !== 'Enter') return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.isContentEditable ||
+      target?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')
+    ) {
+      return;
+    }
+    const api = apiRef.current;
+    if (!api || api.getAppState().editingTextElement) return;
+    const nodeId = getSelectedMindMapNodeId(api);
+    if (!nodeId) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Tab') {
+      handleAddChild();
+    } else {
+      handleAddSibling();
+    }
+  }, [handleAddChild, handleAddSibling]);
 
   const handleRename = useCallback(async (title: string) => {
     if (!whiteboardId) return;
@@ -190,7 +310,8 @@ export function WhiteboardEditorPage() {
       capabilities.strokeWidth ||
       capabilities.fillStyle ||
       capabilities.opacity ||
-      capabilities.fontSize,
+      capabilities.fontSize ||
+      capabilities.connector,
   );
   const showBlankGuidance =
     snapshot.elementCount === 0 && (snapshot.activeTool === 'selection' || snapshot.activeTool === 'hand');
@@ -280,6 +401,7 @@ export function WhiteboardEditorPage() {
           onApiReady={handleApiReady}
           onStateChange={handleStateChange}
           onSceneChange={autosave.handleSceneChange}
+          onCanvasKeyDown={handleCanvasKeyDown}
         />
         <WhiteboardToolPalette
           activeTool={snapshot.activeTool}
@@ -291,18 +413,30 @@ export function WhiteboardEditorPage() {
           <WhiteboardPropertiesPanel
             capabilities={capabilities}
             style={snapshot.style}
+            connector={snapshot.connector}
             hasSelection={snapshot.selectedElementIds.length > 0}
             onChange={changeStyle}
+            onConnectorChange={handleConnectorChange}
           />
         ) : null}
+        <WhiteboardMindMapBar
+          capabilities={snapshot.mindMap}
+          onStartMindMap={handleStartMindMap}
+          onAddChild={handleAddChild}
+          onAddSibling={handleAddSibling}
+          onAddParent={handleAddParent}
+          onAutoLayout={handleAutoLayout}
+          onConnect={handleConnect}
+        />
         {showBlankGuidance ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="max-w-sm rounded-xl border bg-background/90 p-6 text-center shadow-sm backdrop-blur">
               <PenTool className="mx-auto h-6 w-6 text-muted-foreground" />
               <h3 className="mt-3 text-sm font-semibold">Start sketching</h3>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Pick a tool on the left to draw shapes, arrows, text, or sticky notes. Scroll to zoom,
-                drag with Pan to move around, and Ctrl+Z to undo.
+                Pick a tool on the left to draw shapes, arrows, text, or sticky notes, or start a mind
+                map below. Select two shapes to connect them; Tab adds a child and Enter adds a
+                sibling.
               </p>
             </div>
           </div>

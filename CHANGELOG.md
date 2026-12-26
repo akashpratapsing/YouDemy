@@ -2,13 +2,23 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
-## Unreleased (WB-3, verified 2026-12-26)
+## Unreleased (WB-4, verified 2026-12-26)
 
-### Added — Whiteboard WB-3 autosave and persistence
+### Added — Whiteboard WB-4 structured diagramming and mind maps
+- Extended `canvasAdapter.ts` as the sole Excalidraw boundary with genuine bound connectors: `startBinding`/`endBinding` plus shape `boundElements`, straight/curved/elbowed geometry, direction/arrowheads, stroke color/width derived from AppState defaults, move-following geometry refresh (`refreshBoundArrowGeometry`), and safe deletion that cleans up dangling bindings.
+- Added `frontend/src/components/whiteboards/mindMapService.ts` for hierarchical mind maps built from Excalidraw-native shapes with bound text and bound arrows, `customData` hierarchy metadata (`role`, `rootId`, `parentId`, `level`, `childId`), root/child/sibling/parent creation, multi-level nesting, reparenting and safe deletion, node styling, and deterministic auto-layout.
+- Added `WhiteboardMindMapBar.tsx` actions (Start Mind Map, Add Child, Add Sibling, Add Parent, Auto-layout, Connect Selected Shapes), connector appearance controls in `WhiteboardPropertiesPanel.tsx`, `onCanvasKeyDown` in `WhiteboardCanvas.tsx`, and `Tab` (child) / `Enter` (sibling) shortcuts in `WhiteboardEditorPage.tsx` suppressed while editing text or interacting with inputs/textareas/contenteditable.
+- Reused WB-3 `useWhiteboardAutosave.ts` for persistence and Excalidraw native history (`CaptureUpdateAction.IMMEDIATELY`) for undo/redo; bindings and `customData` survive serialization/restoration and save/reload. No backend, API, or migration changes.
+- Added `frontend/src/__tests__/mindMapService.test.ts` (10 tests) and `frontend/src/__tests__/whiteboardMindMap.test.tsx` (5 tests).
+- Verified locally: backend **53 tests run, 0 failures, 0 errors, 4 skipped**; frontend **66 tests passed across 10 files**, typecheck and production build succeed. Docker-only Testcontainers tests and real-browser interactive connector-move behavior remain unverified locally.
+
+## 2026-12-26
+
+### Added — Whiteboard WB-3 autosave and persistence (committed in `7a0925d`, `c55e831`)
 - Extended `canvasAdapter.ts` (`serializeExcalidrawScene` / `deserializeExcalidrawScene` preserving viewport `scrollX`/`scrollY`/`zoom`, `files`, background/grid settings; `getDocumentContentFingerprint` ignoring tool/menu/selection UI noise) and keyed `WhiteboardCanvas.tsx` by `boardKey` for clean board switching and server reload restoration.
 - Added `frontend/src/hooks/useWhiteboardAutosave.ts` with 1.5s debounced autosave, serialized in-flight save queuing, `expectedVersion` optimistic locking, HTTP `409` conflict recovery (preserving local edits, fetching latest server board, reload or explicit overwrite), `beforeunload` + back-navigation protection, and per-user/per-board `localStorage` draft recovery.
 - Updated `WhiteboardToolbar.tsx` (status indicator + Retry/Reload), `WhiteboardEditorPage.tsx` (conflict/recovery banners), `AuthContext.tsx` (`useOptionalAuth`), `useApi.ts`, and backend `UpdateWhiteboardRequest.java` / `WhiteboardService.java` (optional `thumbnailUrl` on `PUT /api/whiteboards/{id}`).
-- Verified locally: backend **53 tests run, 0 failures, 0 errors, 4 skipped**; frontend **49 tests passed across 8 files** (17 whiteboard tests), typecheck and production build succeed.
+- Verified locally at WB-3 completion: backend **53 tests run, 0 failures, 0 errors, 4 skipped**; frontend **49 tests passed across 8 files** (17 whiteboard tests), typecheck and production build succeed.
 
 ## 2026-12-25
 

@@ -7,22 +7,43 @@ import {
   STROKE_COLORS,
   STROKE_WIDTHS,
   type CanvasStyleState,
+  type ConnectorAppearance,
+  type ConnectorDirection,
+  type ConnectorShape,
+  type ConnectorStylePatch,
   type StyleCapabilities,
 } from '@/components/whiteboards/canvasAdapter';
 import { cn } from '@/lib/utils';
+
+const CONNECTOR_SHAPES: ReadonlyArray<{ label: string; value: ConnectorShape }> = [
+  { label: 'Straight', value: 'straight' },
+  { label: 'Curved', value: 'curved' },
+  { label: 'Elbow', value: 'elbowed' },
+];
+
+const CONNECTOR_DIRECTIONS: ReadonlyArray<{ label: string; value: ConnectorDirection }> = [
+  { label: '→', value: 'end' },
+  { label: '←', value: 'start' },
+  { label: '↔', value: 'both' },
+  { label: '—', value: 'none' },
+];
 
 interface WhiteboardPropertiesPanelProps {
   capabilities: StyleCapabilities;
   style: CanvasStyleState;
   hasSelection: boolean;
+  connector: ConnectorAppearance;
   onChange: (style: Partial<CanvasStyleState>) => void;
+  onConnectorChange: (patch: ConnectorStylePatch) => void;
 }
 
 export function WhiteboardPropertiesPanel({
   capabilities,
   style,
   hasSelection,
+  connector,
   onChange,
+  onConnectorChange,
 }: WhiteboardPropertiesPanelProps) {
   return (
     <aside
@@ -181,7 +202,7 @@ export function WhiteboardPropertiesPanel({
       ) : null}
 
       {capabilities.fontSize ? (
-        <div>
+        <div className="mb-3">
           <p className="mb-1.5 text-xs font-medium">Text size</p>
           <div className="grid grid-cols-4 gap-1">
             {FONT_SIZES.map((size) => {
@@ -206,6 +227,62 @@ export function WhiteboardPropertiesPanel({
             })}
           </div>
         </div>
+      ) : null}
+
+      {capabilities.connector ? (
+        <>
+          <div className="mb-3">
+            <p className="mb-1.5 text-xs font-medium">Connector shape</p>
+            <div className="grid grid-cols-3 gap-1">
+              {CONNECTOR_SHAPES.map((shape) => {
+                const active = connector.shape === shape.value;
+                return (
+                  <button
+                    key={shape.value}
+                    type="button"
+                    aria-label={`Connector ${shape.label}`}
+                    aria-pressed={active}
+                    onClick={() => onConnectorChange({ shape: shape.value })}
+                    className={cn(
+                      'h-8 rounded-md border text-[11px] transition-colors',
+                      active
+                        ? 'border-primary bg-primary/10 font-medium text-primary'
+                        : 'border-border hover:bg-accent',
+                    )}
+                  >
+                    {shape.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <p className="mb-1.5 text-xs font-medium">Arrowheads</p>
+            <div className="grid grid-cols-4 gap-1">
+              {CONNECTOR_DIRECTIONS.map((direction) => {
+                const active = connector.direction === direction.value;
+                return (
+                  <button
+                    key={direction.value}
+                    type="button"
+                    aria-label={`Arrowheads ${direction.value}`}
+                    aria-pressed={active}
+                    title={direction.value}
+                    onClick={() => onConnectorChange({ direction: direction.value })}
+                    className={cn(
+                      'h-8 rounded-md border text-xs transition-colors',
+                      active
+                        ? 'border-primary bg-primary/10 font-medium text-primary'
+                        : 'border-border hover:bg-accent',
+                    )}
+                  >
+                    {direction.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
       ) : null}
     </aside>
   );

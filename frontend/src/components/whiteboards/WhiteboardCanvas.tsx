@@ -2,7 +2,7 @@ import '@excalidraw/excalidraw/index.css';
 import { Excalidraw } from '@excalidraw/excalidraw';
 import type { AppState } from '@excalidraw/excalidraw/types';
 import type { OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
-import { useCallback, useMemo, type RefObject } from 'react';
+import { useCallback, useMemo, type KeyboardEvent, type RefObject } from 'react';
 import {
   deserializeExcalidrawScene,
   readCanvasSnapshot,
@@ -21,6 +21,7 @@ interface WhiteboardCanvasProps {
   onApiReady?: (api: WhiteboardSceneApi) => void;
   containerRef?: RefObject<HTMLDivElement>;
   stickyPresetActive?: boolean;
+  onCanvasKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
 }
 
 /**
@@ -36,6 +37,7 @@ export function WhiteboardCanvas({
   onApiReady,
   containerRef,
   stickyPresetActive = false,
+  onCanvasKeyDown,
 }: WhiteboardCanvasProps) {
   const { theme } = useTheme();
   const initialData = useMemo(() => deserializeExcalidrawScene(initialDocument), [initialDocument]);
@@ -66,6 +68,7 @@ export function WhiteboardCanvas({
   return (
     <div
       ref={containerRef}
+      onKeyDown={onCanvasKeyDown}
       className="youdemy-whiteboard-canvas h-full w-full overflow-hidden rounded-xl border bg-background"
     >
       <Excalidraw

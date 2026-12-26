@@ -2,23 +2,28 @@
 
 ## Current development objective
 
-Review/commit **WB-3 (autosave and persistence)** and decide whether to start **WB-4: Structured Diagramming and Mind Maps** from `docs/WHITEBOARD_SPEC.md`. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), and V8 Layerbase rollout (`v8`) are complete; WB-3 is implemented and locally verified in the working tree.
+Review/commit **WB-4 (Structured Diagramming and Mind Maps)**, then start **WB-5: Advanced Editing and Organization** from `docs/WHITEBOARD_SPEC.md` after explicit approval. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), and V8 Layerbase rollout (`v8`) are complete; WB-4 is implemented and locally verified in the working tree (uncommitted).
 
-## WB-3 implementation status (2026-12-26, uncommitted)
+## WB-4 implementation status (2026-12-26, uncommitted)
+
+- Extended `canvasAdapter.ts` with genuine Excalidraw-bound connectors (`createBoundArrowElement`, `appendBoundArrow`, `removeBoundArrow`, `createBoundConnector`, `connectSelectedCanvasElements`, `applyConnectorAppearance`, `refreshBoundArrowGeometry`, `computeConnectorGeometry`, `getMindMapMeta`, `isBindableCanvasElement`), AppState-derived connector defaults, straight/curved/elbowed shapes, direction/arrowheads, stroke color/width, geometry refresh on node movement, and safe deletion with `boundElements` cleanup.
+- Added `frontend/src/components/whiteboards/mindMapService.ts` (`createMindMapRoot`, `addMindMapChild`, `addMindMapSibling`, `addMindMapParent`, `deleteMindMapSelection`, `layoutMindMap`, `applyMindMapLayout`, `getSelectedMindMapNodeId`, `isMindMapNode`, `isMindMapEdge`) using Excalidraw-native rectangles with bound text and bound arrows, `customData` hierarchy metadata, child reparenting on deletion, and deterministic layout.
+- Added `WhiteboardMindMapBar.tsx` (Start Mind Map, Add Child, Add Sibling, Add Parent, Auto-layout, Connect Selected Shapes), connector shape/arrowhead controls in `WhiteboardPropertiesPanel.tsx`, `onCanvasKeyDown` in `WhiteboardCanvas.tsx`, and `Tab`/`Enter` shortcuts in `WhiteboardEditorPage.tsx` suppressed while editing text or interacting with inputs/textareas/contenteditable, plus mind-map-aware deletion.
+- Reuses WB-3 `useWhiteboardAutosave.ts` for persistence and Excalidraw native history (`CaptureUpdateAction.IMMEDIATELY`) for undo/redo; no backend, API, or migration changes.
+- Added `frontend/src/__tests__/mindMapService.test.ts` (10 tests) and `frontend/src/__tests__/whiteboardMindMap.test.tsx` (5 tests) covering hierarchy creation, bindings and move-following, deletion, auto-layout, connector styling, serialization/restoration, autosave, undo/redo, and shortcut guards.
+- Verification (2026-12-26): backend 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend `typecheck`, `test -- --run` (**66 passed across 10 files**), and `build` all pass. Real-browser interactive connector-move behavior remains unverified (tests use a stateful Excalidraw mock).
+
+## WB-3 implementation status (2026-12-26, committed in `7a0925d` and `c55e831`)
 
 - Extended `canvasAdapter.ts` (`serializeExcalidrawScene` / `deserializeExcalidrawScene` with viewport `scrollX`/`scrollY`/`zoom`, `files`, background/grid settings; `getDocumentContentFingerprint` ignoring tool/menu/selection UI noise) and keyed `WhiteboardCanvas.tsx` by `boardKey` for clean board switching and server reload restoration.
 - Added `frontend/src/hooks/useWhiteboardAutosave.ts` with 1.5s debounced autosave, serialized in-flight save queuing, `expectedVersion` optimistic locking, HTTP `409` conflict handling (preserving local edits, fetching server board, offering reload or explicit overwrite), `beforeunload` + back-navigation protection, and per-user/per-board `localStorage` draft recovery.
 - Updated `WhiteboardToolbar.tsx`, `WhiteboardEditorPage.tsx`, `AuthContext.tsx` (`useOptionalAuth`), `useApi.ts`, and backend `UpdateWhiteboardRequest.java` / `WhiteboardService.java` (optional `thumbnailUrl` in `PUT /api/whiteboards/{id}`).
-- Verification (2026-12-26): backend 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend `typecheck`, `test -- --run` (49 passed across 8 files, 17 whiteboard tests), and `build` all pass.
 
 ## WB-2 implementation status (2026-12-25, pushed)
 
-- Added YouDemy editor chrome in `frontend/src/components/whiteboards/`: `WhiteboardToolbar.tsx` (back link, title rename, undo/redo, zoom in/out/reset/fit, grid toggle), `WhiteboardToolPalette.tsx` (select, pan, freedraw, eraser, rectangle, diamond, ellipse, line, arrow, text, sticky note, delete selection), `WhiteboardPropertiesPanel.tsx` (contextual stroke/fill/width/fill-style/opacity/text-size controls).
-- Extended `canvasAdapter.ts` as the sole Excalidraw boundary: snapshot/style presets, tool switching, sticky-note preset (solid-fill rectangle with bound text editing), selection styling and deletion (including bound text) via `updateScene` with `CaptureUpdateAction`, native Excalidraw shortcut dispatch for undo/redo/zoom (single history stack), grid toggle, and fit-to-content.
-- Updated `WhiteboardCanvas.tsx` to enable `zenModeEnabled`, expose `excalidrawAPI`, report scene/state changes with stable callbacks, and keep existing document serialization unchanged.
-- Updated `WhiteboardEditorPage.tsx` to compose the editor UI and blank-canvas guidance; title rename uses existing `PATCH /api/whiteboards/{id}`. Canvas autosave/persistence remains out of scope until WB-3.
-- Extended `frontend/src/__tests__/whiteboards.test.tsx` with a stateful Excalidraw mock and WB-2 coverage (12 whiteboard tests total).
-- Verification (2026-12-25): backend 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend `typecheck`, `test -- --run` (44 passed across 8 files), and `build` all pass. No backend, migration, or API changes.
+- Added YouDemy editor chrome in `frontend/src/components/whiteboards/`: `WhiteboardToolbar.tsx`, `WhiteboardToolPalette.tsx`, `WhiteboardPropertiesPanel.tsx`.
+- Extended `canvasAdapter.ts` as the sole Excalidraw boundary: snapshot/style presets, sticky-note preset, selection styling and deletion via `CaptureUpdateAction`, native Excalidraw shortcut dispatch for undo/redo/zoom (single history stack), grid toggle, and fit-to-content.
+- Updated `WhiteboardCanvas.tsx` (zen mode, `excalidrawAPI`) and `WhiteboardEditorPage.tsx`; title rename uses existing `PATCH /api/whiteboards/{id}`.
 
 ## Verification completed earlier (2026-12-24)
 
@@ -33,14 +38,15 @@ Review/commit **WB-3 (autosave and persistence)** and decide whether to start **
 - `docker compose up --build` stack startup — Docker unavailable locally.
 - Live YouTube import/resync with a real `YOUTUBE_API_KEY` — tests mock `YouTubeApiClient`.
 - Render dashboard settings and redeployment (`backend` / `frontend` root dirs and `VITE_API_BASE_URL`) — repository owner action; see `DEPLOYMENT.md`.
+- Interactive WB-4 connector attachment/move behavior in a real browser — unit/integration tests use a stateful Excalidraw mock.
 
 ## Next decision
 
-Get explicit approval before committing WB-3 or starting **WB-4: Structured Diagramming and Mind Maps**. Do not implement collaboration or later WB stages without approval.
+Get explicit approval before committing WB-4 or starting **WB-5: Advanced Editing and Organization** (layers/alignment, per `docs/WHITEBOARD_SPEC.md`). WB-4 acceptance criteria are met in source and tests, so WB-5 is the recommended next phase after approval. Do not implement WB-6/WB-7, AI, collaboration, sharing, or comments without approval.
 
 ## Relevant files
 
 - `docs/WHITEBOARD_SPEC.md` — WB-0–WB-7 backlog and requirements
 - `backend/src/main/resources/db/migration/V8__whiteboards.sql`, `backend/src/main/java/com/youdemy/whiteboard/`
-- `frontend/src/components/whiteboards/` (`canvasAdapter.ts`, `WhiteboardCanvas.tsx`, `WhiteboardToolbar.tsx`, `WhiteboardToolPalette.tsx`, `WhiteboardPropertiesPanel.tsx`), `frontend/src/pages/WhiteboardEditorPage.tsx`, `frontend/src/pages/WhiteboardsPage.tsx`, `frontend/src/__tests__/whiteboards.test.tsx`
+- `frontend/src/components/whiteboards/` (`canvasAdapter.ts`, `mindMapService.ts`, `WhiteboardCanvas.tsx`, `WhiteboardMindMapBar.tsx`, `WhiteboardToolbar.tsx`, `WhiteboardToolPalette.tsx`, `WhiteboardPropertiesPanel.tsx`), `frontend/src/pages/WhiteboardEditorPage.tsx`, `frontend/src/pages/WhiteboardsPage.tsx`, `frontend/src/hooks/useWhiteboardAutosave.ts`, `frontend/src/__tests__/whiteboards.test.tsx`, `frontend/src/__tests__/mindMapService.test.ts`, `frontend/src/__tests__/whiteboardMindMap.test.tsx`
 - `AGENTS.md`, `CURRENT_STATUS.md`, `CHANGELOG.md`, `README.md`, `DEPLOYMENT.md`, `PROGRESS.md`
