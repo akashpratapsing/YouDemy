@@ -7,6 +7,7 @@ import {
   Cloud,
   CloudOff,
   Grid3X3,
+  Layers3,
   Loader2,
   Pencil,
   Redo2,
@@ -52,6 +53,8 @@ interface WhiteboardToolbarProps {
   onResetZoom: () => void;
   onZoomToFit: () => void;
   onToggleGrid: () => void;
+  layersOpen: boolean;
+  onToggleLayers: () => void;
 }
 
 export function WhiteboardToolbar({
@@ -73,6 +76,8 @@ export function WhiteboardToolbar({
   onResetZoom,
   onZoomToFit,
   onToggleGrid,
+  layersOpen,
+  onToggleLayers,
 }: WhiteboardToolbarProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -258,6 +263,18 @@ export function WhiteboardToolbar({
           className={cn('h-8 w-8', gridEnabled && 'bg-accent text-accent-foreground')}
         >
           <Grid3X3 className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Toggle layers panel"
+          aria-pressed={layersOpen}
+          title="Layers"
+          onClick={onToggleLayers}
+          className={cn('h-8 w-8', layersOpen && 'bg-accent text-accent-foreground')}
+        >
+          <Layers3 className="h-4 w-4" />
         </Button>
       </div>
     </header>

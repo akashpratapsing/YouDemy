@@ -27,7 +27,7 @@ Last updated: 2026-12-26 (see `CURRENT_STATUS.md` for live status)
 | 6 – Main Frontend | Complete | Dashboard, library, import dialog, two-panel learning page, YouTube IFrame player, search/filters/sorting, recent/completed/settings, dark mode, lazy-loaded routes. |
 | 7 – Dashboard / UX | Complete | Continue-learning cards, stats, recent activity, skeleton/empty/error states, toast feedback, responsive layouts. |
 | 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Playlist/Video/Recently Updated filters, search, sort, pagination, standalone + playlist notes, video notes with parent playlist context, structured JSON editor, autosave states, detach, delete, ownership validation, V3/V4 migration/backfill. |
-| 9 – Testing | Complete | 53 backend tests (4 Docker-dependent skips), 66 frontend tests across 10 files, TypeScript check and production build pass. |
+| 9 – Testing | Complete | 53 backend tests (4 Docker-dependent skips), 73 frontend tests across 11 files, TypeScript check and production build pass. |
 | 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V8 applied and verified on Layerbase (`v8`); Compose stack not started locally (no Docker daemon). |
 | 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, and Collections-only `/notes` explorer with breadcrumbs and search. |
 | 12 – Automatic Playlist Collections | Complete | One stable root collection per `(user_id, playlist_id)`, automatic assignment for playlist notes, resync name sync unless user customized, preservation on playlist removal, V7 backfill for existing playlists/notes, and per-user isolation. |
@@ -35,6 +35,7 @@ Last updated: 2026-12-26 (see `CURRENT_STATUS.md` for live status)
 | 14 – Whiteboards WB-2 | Complete (`743e6e6`, pushed) | YouDemy editor chrome (top toolbar, tool palette, contextual properties, blank-canvas guidance), infinite pan/zoom/fit/grid, freehand/eraser/shapes/text/sticky notes, selection and styling, native Excalidraw undo/redo history. |
 | 15 – Whiteboards WB-3 | Complete (`7a0925d`, `c55e831`) | Document/viewport serialization, meaningful-change fingerprinting, 1.5s debounced autosave with in-flight queuing, `expectedVersion` 409 conflict recovery, toolbar save status + Retry/Reload, `beforeunload` + back-navigation guard, and per-user/board `localStorage` recovery. |
 | 16 – Whiteboards WB-4 | Complete (uncommitted) | Excalidraw-bound connectors (start/end bindings, shapes, direction, arrowheads, stroke styling, move-following, safe deletion), hierarchical mind maps with `customData` metadata, root/child/sibling/parent actions, `Tab`/`Enter` shortcuts with editing guards, deterministic auto-layout, and persistence/undo-redo through WB-3 autosave and native Excalidraw history. |
+| 17 – Whiteboards WB-5 | Complete (uncommitted) | Top-first layer panel with multi-select, rename, drag/drop and stack order, lock, reversible hide/show, safe deletion, native grouping, and collapsible mind-map hierarchy; contextual six-way alignment, distribution, equal spacing, and group/order/lock/hide controls. Rotation-aware bounds; bound text/connectors and soft-hidden data preserved through Excalidraw history and WB-3 autosave. |
 
 ## Implemented Features
 
@@ -69,7 +70,7 @@ Last updated: 2026-12-26 (see `CURRENT_STATUS.md` for live status)
 - Recently watched, completed videos, settings pages; light/dark theme; toast feedback.
 - TanStack Query data layer, Axios client, React Router, Lucide icons, shadcn-style UI primitives.
 - Route-level lazy loading and manual vendor chunks to keep the initial bundle small.
-- Whiteboards dashboard (`/whiteboards`: create/open/rename/duplicate/delete, search, sort, grid/list) and `/whiteboards/:whiteboardId` editor with YouDemy toolbar, tool palette, contextual properties panel, blank-canvas guidance, and an Excalidraw canvas adapter (`canvasAdapter.ts`); debounced autosave with 409 conflict recovery and local draft restoration (WB-3), plus bound connectors and hierarchical mind maps with `customData` metadata, `Tab`/`Enter` shortcuts, auto-layout, and connector style controls (WB-4). Export remains deferred to WB-6.
+- Whiteboards dashboard (`/whiteboards`: create/open/rename/duplicate/delete, search, sort, grid/list) and `/whiteboards/:whiteboardId` editor with YouDemy toolbar, tool palette, contextual properties panel, blank-canvas guidance, and an Excalidraw canvas adapter (`canvasAdapter.ts`); debounced autosave with 409 conflict recovery and local draft restoration (WB-3), bound connectors and hierarchical mind maps (WB-4), and WB-5 layer, grouping, alignment, distribution, locking, and reversible visibility controls. Export remains deferred to WB-6.
 
 ### Infrastructure and documentation
 - Multi-stage `backend/Dockerfile` and `frontend/Dockerfile`, plus `.dockerignore` files.
@@ -103,7 +104,7 @@ Last updated: 2026-12-26 (see `CURRENT_STATUS.md` for live status)
 
 ### Backend
 
-Command (from `backend/`): `.\mvnw.cmd test`
+The requested wrapper command hit a Maven Wrapper PowerShell bootstrap error (`Get-Item(...).Target[0]` was null). Maven 3.9.9, the version specified by the wrapper, was run directly with `-Dmaven.repo.local` pointing to the existing user Maven repository.
 
 - **53 tests run, 0 failures, 0 errors, 4 skipped**
 - `AuthIntegrationTest`: 5 passed
@@ -119,9 +120,9 @@ Command (from `backend/`): `.\mvnw.cmd test`
 
 ### Frontend
 
-Commands (from `frontend/`): `npm test`, `npm run typecheck`, `npm run build`
+Commands (from `frontend/`): `npm run -s typecheck`, `npm run -s test -- --run`, `npm run -s build` (executed with `npm.cmd` in PowerShell)
 
-- **66 tests passed** across 10 test files
+- **73 tests passed** across 11 test files
 - `auth.test.tsx`: 5 passed
 - `learning.test.tsx`: 6 passed
 - `notes.test.tsx`: 3 passed (JSON autosave, retry, conflict indicator)
@@ -129,10 +130,13 @@ Commands (from `frontend/`): `npm test`, `npm run typecheck`, `npm run build`
 - `noteCollections.test.tsx`: 3 passed
 - `playlistNotes.test.tsx`: 3 passed
 - `playlists.test.tsx`: 4 passed
-- `whiteboards.test.tsx`: 19 passed (dashboard CRUD, canvas adapter, WB-2 editor/styles/shortcuts, WB-3 autosave/conflict/recovery)
+- `whiteboards.test.tsx`: 20 passed (dashboard CRUD, canvas adapter, WB-2 editor/styles/shortcuts, WB-3 autosave/conflict/recovery, and WB-5 editor controls)
+- `whiteboardLayers.test.ts`: 6 passed (layer ordering/rename/lock/delete, reversible visibility persistence, native grouping, alignment including rotated bounds, and distribution)
 - `mindMapService.test.ts`: 10 passed (bindings, geometry, styling, move-following, deletion, hierarchy, layout, serialization)
 - `whiteboardMindMap.test.tsx`: 5 passed (toolbar hierarchy actions, shortcut guards, connector styling/deletion, autosave + reload, native history)
 - TypeScript check and production build succeed (chunk-size warnings only). Real-browser interactive connector-move behavior is not verified (stateful Excalidraw mock in tests).
+
+The build emitted Vite chunk-size warnings for large existing editor/vendor chunks. Real-browser drag/drop and large-board behavior remain unverified; WB-5 uses Excalidraw and DOM mocks in automated tests.
 
 ## Verification Checklist
 

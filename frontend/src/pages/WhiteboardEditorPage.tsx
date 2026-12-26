@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { CaptureUpdateAction } from '@excalidraw/excalidraw';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, History, PenTool, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,23 +7,42 @@ import { useOptionalAuth } from '@/auth/AuthContext';
 import {
   DEFAULT_STICKY_COLOR,
   DEFAULT_STROKE_COLOR,
+  alignCanvasElements,
   applyCanvasStyle,
   applyConnectorAppearance,
   connectSelectedCanvasElements,
+  deleteCanvasLayerById,
   deleteSelectedCanvasElements,
+  distributeCanvasElements,
   dispatchCanvasShortcut,
+  getCanvasElements,
   getStyleCapabilities,
+  groupCanvasElements,
+  hideCanvasLayers,
   isSameSnapshot,
+  moveCanvasLayerRelative,
   readCanvasSnapshot,
+  renameCanvasLayer,
+  reorderCanvasLayer,
+  selectCanvasLayer,
   setActiveTool,
+  showCanvasLayers,
   toggleCanvasGrid,
+  toggleCanvasLayerLock,
+  ungroupCanvasElements,
   zoomCanvasToFit,
+  type AlignmentMode,
   type CanvasSnapshot,
   type ConnectorStylePatch,
+  type DistributionMode,
+  type LayerEntry,
+  type LayerOrderDirection,
   type WhiteboardSceneApi,
   type WhiteboardTool,
 } from '@/components/whiteboards/canvasAdapter';
+import { WhiteboardAlignmentToolbar } from '@/components/whiteboards/WhiteboardAlignmentToolbar';
 import { WhiteboardCanvas } from '@/components/whiteboards/WhiteboardCanvas';
+import { WhiteboardLayersPanel } from '@/components/whiteboards/WhiteboardLayersPanel';
 import { WhiteboardMindMapBar } from '@/components/whiteboards/WhiteboardMindMapBar';
 import { WhiteboardPropertiesPanel } from '@/components/whiteboards/WhiteboardPropertiesPanel';
 import {
@@ -66,6 +86,20 @@ const INITIAL_SNAPSHOT: CanvasSnapshot = {
     autoLayout: false,
     connect: false,
   },
+  layers: {
+    hasSelection: false,
+    canReorder: false,
+    canGroup: false,
+    canUngroup: false,
+    canAlign: false,
+    canDistribute: false,
+    canLock: false,
+    canHide: false,
+    hiddenCount: 0,
+    allSelectedLocked: false,
+    allSelectedHidden: false,
+  },
+  layerEntries: [],
 };
 
 /**
@@ -100,11 +134,13 @@ export function WhiteboardEditorPage() {
 
   const [snapshot, setSnapshot] = useState<CanvasSnapshot>(INITIAL_SNAPSHOT);
   const [stickyPresetActive, setStickyPresetActive] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
 
   // Reset transient tool/selection UI when switching between boards.
   useEffect(() => {
     stickyPresetActiveRef.current = false;
     setStickyPresetActive(false);
+    setLayersOpen(false);
     setSnapshot(INITIAL_SNAPSHOT);
   }, [whiteboardId]);
 
@@ -114,7 +150,7 @@ export function WhiteboardEditorPage() {
 
   const handleApiReady = useCallback((api: WhiteboardSceneApi) => {
     apiRef.current = api;
-    const next = readCanvasSnapshot(api.getAppState(), api.getSceneElements(), stickyPresetActiveRef.current);
+    const next = readCanvasSnapshot(api.getAppState(), getCanvasElements(api), stickyPresetActiveRef.current);
     setSnapshot((previous) => (isSameSnapshot(previous, next) ? previous : next));
   }, []);
 
@@ -269,6 +305,81 @@ export function WhiteboardEditorPage() {
     }
   }, [handleAddChild, handleAddSibling]);
 
+  const handleReorder = useCallback((direction: LayerOrderDirection, entry?: LayerEntry) => {
+    const api = apiRef.current;
+    if (!api) return;
+    if (entry && !entry.selected) selectCanvasLayer(api, entry.elementIds);
+    if (!reorderCanvasLayer(api, direction, entry?.elementId)) {
+      toast.info('The selected objects are already at that stacking position.');
+    }
+  }, []);
+
+  const handleAlign = useCallback((mode: AlignmentMode) => {
+    const api = apiRef.current;
+    if (api) alignCanvasElements(api, mode);
+  }, []);
+
+  const handleDistribute = useCallback((mode: DistributionMode) => {
+    const api = apiRef.current;
+    if (api && !distributeCanvasElements(api, mode)) {
+      toast.info('Select at least three objects to distribute.');
+    }
+  }, []);
+
+  const handleGroup = useCallback(() => {
+    const api = apiRef.current;
+    if (api) groupCanvasElements(api);
+  }, []);
+
+  const handleUngroup = useCallback(() => {
+    const api = apiRef.current;
+    if (api) ungroupCanvasElements(api);
+  }, []);
+
+  const handleToggleLock = useCallback((entry?: LayerEntry) => {
+    const api = apiRef.current;
+    if (!api) return;
+    if (entry) selectCanvasLayer(api, entry.elementIds);
+    toggleCanvasLayerLock(api);
+  }, []);
+
+  const handleHide = useCallback((entry?: LayerEntry) => {
+    const api = apiRef.current;
+    if (!api) return;
+    if (entry?.hidden) showCanvasLayers(api, entry.elementIds);
+    else hideCanvasLayers(api, entry?.elementIds);
+  }, []);
+
+  const handleSelectLayer = useCallback((entry: LayerEntry, multiSelect: boolean) => {
+    const api = apiRef.current;
+    if (!api) return;
+    if (entry.hidden) {
+      showCanvasLayers(api, entry.elementIds);
+      return;
+    }
+    if (multiSelect) {
+      const current = new Set(Object.keys(api.getAppState().selectedElementIds ?? {}));
+      for (const id of Object.keys(api.getAppState().selectedElementIds ?? {})) {
+        if (!api.getAppState().selectedElementIds?.[id]) current.delete(id);
+      }
+      const alreadySelected = entry.elementIds.every((id) => current.has(id));
+      for (const id of entry.elementIds) {
+        if (alreadySelected) current.delete(id);
+        else current.add(id);
+      }
+      api.updateScene({
+        appState: {
+          selectedElementIds: Object.fromEntries([...current].map((id) => [id, true])),
+          selectedGroupIds: {},
+          activeTool: { type: 'selection', customType: null, locked: false, lastActiveTool: null },
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    } else {
+      selectCanvasLayer(api, entry.elementIds);
+    }
+  }, []);
+
   const handleRename = useCallback(async (title: string) => {
     if (!whiteboardId) return;
     try {
@@ -346,6 +457,8 @@ export function WhiteboardEditorPage() {
           }
         }}
         onToggleGrid={handleToggleGrid}
+        layersOpen={layersOpen}
+        onToggleLayers={() => setLayersOpen((open) => !open)}
       />
 
       {autosave.status === 'conflict' ? (
@@ -409,6 +522,50 @@ export function WhiteboardEditorPage() {
           onSelectTool={selectTool}
           onDeleteSelection={handleDeleteSelection}
         />
+        {snapshot.layers.hasSelection ? (
+          <WhiteboardAlignmentToolbar
+            capabilities={snapshot.layers}
+            onReorder={(direction) => handleReorder(direction)}
+            onAlign={handleAlign}
+            onDistribute={handleDistribute}
+            onGroup={handleGroup}
+            onUngroup={handleUngroup}
+            onToggleLock={() => handleToggleLock()}
+            onHide={() => handleHide()}
+          />
+        ) : null}
+        {layersOpen ? (
+          <WhiteboardLayersPanel
+            entries={snapshot.layerEntries}
+            hiddenCount={snapshot.layers.hiddenCount}
+            onClose={() => setLayersOpen(false)}
+            onSelect={handleSelectLayer}
+            onToggleVisibility={handleHide}
+            onToggleLock={handleToggleLock}
+            onRename={(entry, name) => {
+              const api = apiRef.current;
+              if (api) renameCanvasLayer(api, entry.elementId, name);
+            }}
+            onReorder={handleReorder}
+            onMoveRelative={(sourceId, targetId, position) => {
+              const api = apiRef.current;
+              const source = snapshot.layerEntries.find((entry) => entry.id === sourceId);
+              if (!api || !source) return;
+              selectCanvasLayer(api, source.elementIds);
+              if (!moveCanvasLayerRelative(api, source.elementId, targetId, position)) {
+                toast.info('The selected objects are already at that stacking position.');
+              }
+            }}
+            onDelete={(entry) => {
+              const api = apiRef.current;
+              if (api) deleteCanvasLayerById(api, entry.elementIds);
+            }}
+            onShowAllHidden={() => {
+              const api = apiRef.current;
+              if (api) showCanvasLayers(api);
+            }}
+          />
+        ) : null}
         {showProperties ? (
           <WhiteboardPropertiesPanel
             capabilities={capabilities}

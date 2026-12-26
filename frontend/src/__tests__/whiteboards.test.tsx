@@ -346,6 +346,25 @@ describe('WB-2 canvas adapter state and styling', () => {
 });
 
 describe('WB-2 editor chrome and interactions', () => {
+  it('opens layers and applies contextual alignment controls to the selected objects', async () => {
+    renderEditor();
+    await screen.findByText('Architecture Diagram');
+    const user = userEvent.setup();
+    const first = { id: 'layer-a', type: 'rectangle', x: 0, y: 0, width: 20, height: 20, angle: 0, groupIds: [], isDeleted: false, locked: false, version: 1, index: 'a0' };
+    const second = { id: 'layer-b', type: 'ellipse', x: 80, y: 40, width: 30, height: 10, angle: 0, groupIds: [], isDeleted: false, locked: false, version: 1, index: 'a1' };
+    emitSceneChange([first, second], { ...defaultAppState, selectedElementIds: { 'layer-a': true, 'layer-b': true } });
+
+    expect(screen.getByRole('toolbar', { name: 'Arrange and align' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Align left' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Align left' }));
+    expect(mockExcalidrawApi.updateScene).toHaveBeenLastCalledWith(expect.objectContaining({ captureUpdate: 'IMMEDIATELY' }));
+
+    await user.click(screen.getByRole('button', { name: 'Toggle layers panel' }));
+    expect(screen.getByRole('complementary', { name: 'Layers' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Layer stack' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lock Ellipse' })).toBeInTheDocument();
+  });
+
   it('shows tool palette, blank-canvas guidance, and contextual properties for new elements', async () => {
     renderEditor();
     const user = userEvent.setup();

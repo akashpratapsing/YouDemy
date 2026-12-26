@@ -5,6 +5,7 @@ import {
   appendBoundArrow,
   computeConnectorGeometry,
   createBoundArrowElement,
+  getCanvasElements,
   getMindMapMeta,
   refreshBoundArrowGeometry,
   removeBoundArrow,
@@ -72,7 +73,7 @@ export function isMindMapEdge(element: OrderedExcalidrawElement): boolean {
 /** Returns the single selected mind-map node, if any. */
 export function getSelectedMindMapNodeId(api: WhiteboardSceneApi): string | null {
   const selected = api.getAppState().selectedElementIds ?? {};
-  const nodes = api.getSceneElements().filter((el) => isMindMapNode(el) && selected[el.id]);
+  const nodes = getCanvasElements(api).filter((el) => isMindMapNode(el) && selected[el.id]);
   return nodes.length === 1 ? nodes[0].id : null;
 }
 
@@ -336,7 +337,7 @@ export function createMindMapRoot(
   });
 
   api.updateScene({
-    elements: [...api.getSceneElements(), shape, label],
+    elements: [...getCanvasElements(api), shape, label],
     appState: {
       selectedElementIds: { [rootId]: true },
       activeTool: SELECTION_TOOL,
@@ -352,7 +353,7 @@ export function addMindMapChild(
   parentNodeId: string,
   style?: Partial<CanvasStyleState>,
 ): string | null {
-  const elements = api.getSceneElements();
+  const elements = getCanvasElements(api);
   const parent = elements.find((el) => !el.isDeleted && el.id === parentNodeId);
   const parentMeta = parent ? getMindMapMeta(parent) : null;
   if (!parent || !parentMeta || parentMeta.role !== 'node') return null;
@@ -416,7 +417,7 @@ export function addMindMapChild(
 }
 
 export function addMindMapSibling(api: WhiteboardSceneApi, nodeId: string): string | null {
-  const elements = api.getSceneElements();
+  const elements = getCanvasElements(api);
   const node = elements.find((el) => !el.isDeleted && el.id === nodeId);
   const meta = node ? getMindMapMeta(node) : null;
   if (!node || !meta || meta.role !== 'node' || !meta.parentId) return null;
@@ -428,7 +429,7 @@ export function addMindMapSibling(api: WhiteboardSceneApi, nodeId: string): stri
  * shifting the node's entire subtree one level deeper.
  */
 export function addMindMapParent(api: WhiteboardSceneApi, nodeId: string): string | null {
-  const elements = api.getSceneElements();
+  const elements = getCanvasElements(api);
   const node = elements.find((el) => !el.isDeleted && el.id === nodeId);
   const nodeMeta = node ? getMindMapMeta(node) : null;
   if (!node || !nodeMeta || nodeMeta.role !== 'node') return null;
@@ -554,7 +555,7 @@ export function deleteMindMapSelection(api: WhiteboardSceneApi): boolean {
   const selectedIds = new Set(
     Object.keys(appState.selectedElementIds ?? {}).filter((id) => appState.selectedElementIds?.[id]),
   );
-  const elements = api.getSceneElements();
+  const elements = getCanvasElements(api);
   const selectedNodes = elements.filter((el) => isMindMapNode(el) && selectedIds.has(el.id));
   if (selectedNodes.length === 0) return false;
 
@@ -699,7 +700,7 @@ export function deleteMindMapSelection(api: WhiteboardSceneApi): boolean {
  * left-to-right hierarchical tree and updates bound connectors & labels.
  */
 export function layoutMindMap(api: WhiteboardSceneApi, nodeId: string): boolean {
-  const elements = api.getSceneElements();
+  const elements = getCanvasElements(api);
   const target = elements.find((el) => !el.isDeleted && el.id === nodeId);
   const targetMeta = target ? getMindMapMeta(target) : null;
   if (!target || !targetMeta || targetMeta.role !== 'node') return false;

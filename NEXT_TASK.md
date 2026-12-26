@@ -2,7 +2,17 @@
 
 ## Current development objective
 
-Review/commit **WB-4 (Structured Diagramming and Mind Maps)**, then start **WB-5: Advanced Editing and Organization** from `docs/WHITEBOARD_SPEC.md` after explicit approval. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), and V8 Layerbase rollout (`v8`) are complete; WB-4 is implemented and locally verified in the working tree (uncommitted).
+Implement **WB-6: Export** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), and V8 Layerbase rollout (`v8`) are complete; WB-4 and WB-5 are implemented and locally verified in the working tree (uncommitted).
+
+## WB-5 implementation status (2026-12-26, uncommitted)
+
+- Added `WhiteboardLayersPanel.tsx` with top-first object/group rows, multi-selection, inline rename, drag/drop ordering, front/back/forward/backward controls, lock/unlock, hide/show, Show All Hidden, delete, and collapsible hierarchy rows for mind maps.
+- Added `WhiteboardAlignmentToolbar.tsx` with left/center/right and top/middle/bottom alignment, horizontal/vertical distribution, equal horizontal/vertical spacing, grouping/ungrouping, stacking, lock, and hide actions. Controls disable when selection size is insufficient.
+- Extended `canvasAdapter.ts` with Excalidraw-native `groupIds`, `locked`, order/index, reversible hidden metadata, safe bound-element deletion, rotation-aware bounds, alignment/distribution, and selected-layer operations. Uses existing Excalidraw fractional `index` values with the `fractional-indexing` package; no separate canvas/history layer.
+- Integrated both panels in `WhiteboardEditorPage.tsx` and the layer toggle in `WhiteboardToolbar.tsx`. The adapter uses `getSceneElementsIncludingDeleted()` because Excalidraw's regular getter drops deleted elements; hidden elements now survive later edits, saves, fingerprints, and deserialization. Restoring hidden connectors waits until their bound endpoints are visible.
+- Added `whiteboardLayers.test.ts` (6 tests) and a contextual editor integration test. Existing WB-4 mind-map service and connectors now preserve soft-hidden elements during updates.
+- Verification (2026-12-26): backend 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend typecheck passes, **73 tests passed across 11 files**, and production build succeeds (Vite chunk-size warnings). Maven wrapper startup hits a null `.Target[0]` in its PowerShell bootstrap; cached Maven 3.9.9 ran the same backend suite successfully with the repository path supplied.
+- Real-browser drag/drop and large-board behavior remain unverified; component and adapter tests use Excalidraw mocks.
 
 ## WB-4 implementation status (2026-12-26, uncommitted)
 
@@ -42,11 +52,11 @@ Review/commit **WB-4 (Structured Diagramming and Mind Maps)**, then start **WB-5
 
 ## Next decision
 
-Get explicit approval before committing WB-4 or starting **WB-5: Advanced Editing and Organization** (layers/alignment, per `docs/WHITEBOARD_SPEC.md`). WB-4 acceptance criteria are met in source and tests, so WB-5 is the recommended next phase after approval. Do not implement WB-6/WB-7, AI, collaboration, sharing, or comments without approval.
+WB-5 is complete and locally verified. The next planned phase is **WB-6: Export** (PNG, SVG, PDF); no commit, push, or deployment has been performed. Do not implement WB-7, AI, collaboration, sharing, or comments as part of WB-6.
 
 ## Relevant files
 
 - `docs/WHITEBOARD_SPEC.md` — WB-0–WB-7 backlog and requirements
 - `backend/src/main/resources/db/migration/V8__whiteboards.sql`, `backend/src/main/java/com/youdemy/whiteboard/`
-- `frontend/src/components/whiteboards/` (`canvasAdapter.ts`, `mindMapService.ts`, `WhiteboardCanvas.tsx`, `WhiteboardMindMapBar.tsx`, `WhiteboardToolbar.tsx`, `WhiteboardToolPalette.tsx`, `WhiteboardPropertiesPanel.tsx`), `frontend/src/pages/WhiteboardEditorPage.tsx`, `frontend/src/pages/WhiteboardsPage.tsx`, `frontend/src/hooks/useWhiteboardAutosave.ts`, `frontend/src/__tests__/whiteboards.test.tsx`, `frontend/src/__tests__/mindMapService.test.ts`, `frontend/src/__tests__/whiteboardMindMap.test.tsx`
+- `frontend/src/components/whiteboards/` (`canvasAdapter.ts`, `mindMapService.ts`, `WhiteboardCanvas.tsx`, `WhiteboardMindMapBar.tsx`, `WhiteboardLayersPanel.tsx`, `WhiteboardAlignmentToolbar.tsx`, `WhiteboardToolbar.tsx`, `WhiteboardToolPalette.tsx`, `WhiteboardPropertiesPanel.tsx`), `frontend/src/pages/WhiteboardEditorPage.tsx`, `frontend/src/pages/WhiteboardsPage.tsx`, `frontend/src/hooks/useWhiteboardAutosave.ts`, `frontend/src/__tests__/whiteboards.test.tsx`, `frontend/src/__tests__/whiteboardLayers.test.ts`, `frontend/src/__tests__/mindMapService.test.ts`, `frontend/src/__tests__/whiteboardMindMap.test.tsx`
 - `AGENTS.md`, `CURRENT_STATUS.md`, `CHANGELOG.md`, `README.md`, `DEPLOYMENT.md`, `PROGRESS.md`

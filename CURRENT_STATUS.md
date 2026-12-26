@@ -4,7 +4,7 @@ Verified against the source tree, local test runs (2026-12-23/24, 2026-12-25, an
 
 ## Development stage
 
-Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections, collections-only `/notes` page) with **whiteboard WB-0/WB-1 foundation and dashboard CRUD implemented, locally verified, pushed, and applied to Layerbase (`v8`)**, **WB-2 core canvas editing implemented, locally verified, and pushed (`743e6e6`)**, **WB-3 autosave and persistence implemented, locally verified, and committed (`7a0925d`, `c55e831`)**, plus **WB-4 structured diagramming and mind maps implemented and locally verified (uncommitted)**. Latest commit: `c55e831 fix(whiteboards): resolve conflict overwrite race and auth recovery scoping` (HEAD) on `main`.
+Feature-complete learning tracker (playlists, progress, independent notes, hierarchical note collections, collections-only `/notes` page) with **whiteboard WB-0/WB-1 foundation and dashboard CRUD implemented, locally verified, pushed, and applied to Layerbase (`v8`)**, **WB-2 core canvas editing implemented, locally verified, and pushed (`743e6e6`)**, **WB-3 autosave and persistence implemented, locally verified, and committed (`7a0925d`, `c55e831`)**, plus **WB-4 structured diagramming and WB-5 layers/alignment implemented and locally verified (uncommitted)**. Latest commit: `c55e831 fix(whiteboards): resolve conflict overwrite race and auth recovery scoping` (HEAD) on `main`.
 
 ## Completed features (verified in source)
 
@@ -18,6 +18,7 @@ Feature-complete learning tracker (playlists, progress, independent notes, hiera
 - **Whiteboards WB-2 (pushed)**: YouDemy-styled editor chrome around Excalidraw 0.18.1 zen canvas (`WhiteboardToolbar`, `WhiteboardToolPalette`, `WhiteboardPropertiesPanel`), infinite pan/zoom with zoom in/out/reset/fit and grid toggle, freehand drawing, individual element eraser, rectangle/diamond/ellipse/line/arrow/text/sticky-note tools, selection/move/resize/delete, contextual stroke/fill/width/fill-style/opacity/text-size controls for new and selected elements, blank-canvas guidance, and single native Excalidraw history for undo/redo. Canvas-engine calls stay isolated in `canvasAdapter.ts`; board rename uses existing `PATCH /api/whiteboards/{id}`.
 - **Whiteboards WB-3 (committed in `7a0925d` and `c55e831`, locally verified)**: Document serialization/restoration (elements, files, viewport `scrollX`/`scrollY`/`zoom`, background/grid state) with meaningful-change fingerprinting (`getDocumentContentFingerprint`) that ignores tool/menu/selection UI noise; `useWhiteboardAutosave` hook with 1.5s debounce, serialized in-flight save queuing, `expectedVersion` optimistic locking, HTTP `409` conflict recovery (preserving local edits, fetching server board, offering reload or explicit overwrite), toolbar save-status indicator with Retry/Reload, navigation protection (`beforeunload` + back-button confirmation when unsaved), and per-user/per-board `localStorage` draft recovery. `UpdateWhiteboardRequest` also accepts optional `thumbnailUrl`.
 - **Whiteboards WB-4 (uncommitted, locally verified)**: Genuine Excalidraw-bound connectors in `canvasAdapter.ts` (`startBinding`/`endBinding` + shape `boundElements`, straight/curved/elbowed geometry, direction/arrowheads, stroke color/width, geometry refresh on node movement, safe deletion of connected shapes), hierarchical mind maps in `mindMapService.ts` using Excalidraw-native shapes with bound text and bound arrows plus `customData` hierarchy metadata (`role`, `rootId`, `parentId`, `level`, `childId`), `WhiteboardMindMapBar.tsx` actions (Start Mind Map, Add Child, Add Sibling, Add Parent, Auto-layout, Connect Selected Shapes), `Tab`/`Enter` shortcuts suppressed while editing text or interacting with inputs/textareas/contenteditable, connector appearance controls in `WhiteboardPropertiesPanel.tsx`, mind-map-aware deletion, deterministic auto-layout, and persistence/undo-redo through WB-3 autosave and Excalidraw native history (`CaptureUpdateAction.IMMEDIATELY`).
+- **Whiteboards WB-5 (uncommitted, locally verified)**: Dedicated `WhiteboardLayersPanel` with top-first layers, multi-selection, rename, drag/drop and stack actions, native locking, reversible visibility with per-layer and Show All restore, safe deletion, native grouping/ungrouping, and collapsible mind-map hierarchy; contextual arrangement toolbar with six alignments, horizontal/vertical distribution and equal spacing, group controls, stacking, lock, and hide. Rotation-aware bounding boxes and bound-text/connector-aware movement preserve Excalidraw IDs, bindings, metadata, order, history, and WB-3 autosave. Uses Excalidraw's `getSceneElementsIncludingDeleted()` so hidden elements survive edits, serialization, fingerprinting, and reload. No backend, API, or migration changes.
 - **Frontend/infra**: responsive dashboard/library/learning/notes/settings/whiteboards pages, light/dark theme, TanStack Query hooks, Axios token/error handling, lazy routes, Dockerfiles, Nginx SPA fallback, Compose, `.env.example`, file-backed H2 `local` profile.
 
 ## Partially implemented / unverified features
@@ -30,7 +31,7 @@ Feature-complete learning tracker (playlists, progress, independent notes, hiera
 
 ## Pending features
 
-Per `docs/WHITEBOARD_SPEC.md`, WB-5 (layers/alignment), WB-6 (PNG/SVG/PDF export), and WB-7 (stabilization) are not implemented; WB-4 is implemented in the working tree (uncommitted).
+Per `docs/WHITEBOARD_SPEC.md`, WB-6 (PNG/SVG/PDF export) and WB-7 (stabilization) remain; WB-4 and WB-5 are implemented in the working tree (uncommitted).
 
 ## Known bugs
 
@@ -46,18 +47,20 @@ Per `docs/WHITEBOARD_SPEC.md`, WB-5 (layers/alignment), WB-6 (PNG/SVG/PDF export
 - Testcontainers pins `postgres:16-alpine` while the configured Layerbase database runs PostgreSQL 19.0.
 - `backend/data/youdemy.mv.db` (file-backed H2 local data) exists in the working tree and is gitignored; do not commit or delete it without confirmation.
 
-## Existing test status (executed 2026-12-26 with WB-4)
+## Existing test status (executed 2026-12-26 with WB-5)
 
-Backend (`cd backend && ./mvnw.cmd test`): **53 tests run, 0 failures, 0 errors, 4 skipped** (skipped = Docker-only `PostgresMigrationTest` 3 + `V7BackfillMigrationTest` 1; no backend changes in WB-4).
+Backend: **53 tests run, 0 failures, 0 errors, 4 skipped** (skipped = Docker-only `PostgresMigrationTest` 3 + `V7BackfillMigrationTest` 1; WB-5 has no backend changes). The checked-in wrapper startup failed on null `Get-Item(...).Target[0]`; the cached Maven 3.9.9 distribution ran the same test suite successfully with an explicit local repository.
 - `AuthIntegrationTest` 5, `DatabaseUrlEnvironmentPostProcessorTest` 7, `EnvFileImportTest` 1, `NoteCollectionIntegrationTest` 6, `NotesIntegrationTest` 9, `PlaylistCollectionIntegrationTest` 6, `PlaylistIntegrationTest` 7, `WhiteboardIntegrationTest` 5, `YouTubeUrlParserTest` 3.
 
-Frontend (`cd frontend && npm run -s typecheck`, `npm run -s test -- --run`, `npm run -s build`): **66 tests passed across 10 files**, TypeScript check and production build succeed (React Router future-flag warnings in test stderr and Vite chunk-size warnings only).
+Frontend (`npm.cmd run -s typecheck`, `npm.cmd run -s test -- --run`, `npm.cmd run -s build` from `frontend/`): **73 tests passed across 11 files**, TypeScript check and production build succeed (React Router future-flag warnings in test stderr and Vite chunk-size warnings only).
 - `auth.test.tsx` 5, `learning.test.tsx` 6, `notes.test.tsx` 3, `notesDashboard.test.tsx` 8, `noteCollections.test.tsx` 3, `playlistNotes.test.tsx` 3, `playlists.test.tsx` 4.
-- `whiteboards.test.tsx` 19 (dashboard CRUD, WB-2 editor/styles/shortcuts, WB-3 serialization, debouncing, in-flight queuing, error/retry, 409 conflict, `beforeunload`, and local recovery).
+- `whiteboards.test.tsx` 20 (dashboard CRUD, WB-2 editor/styles/shortcuts, WB-3 serialization, debouncing, in-flight queuing, error/retry, 409 conflict, `beforeunload`, local recovery, and WB-5 contextual layer/alignment controls).
+- `whiteboardLayers.test.ts` 6 (top-first layer entries, rename/order/lock/delete, hidden persistence and restore, real deletion distinction, native grouping, six alignments, rotated bounds, connector preservation, and distribution).
 - `mindMapService.test.ts` 10 (bindings, geometry, style/direction updates, move-following via `refreshBoundArrowGeometry`, safe deletion, root/child/sibling/parent, multi-level hierarchy, reparenting, deterministic auto-layout, serialization/deserialization).
 - `whiteboardMindMap.test.tsx` 5 (toolbar hierarchy actions, `Tab`/`Enter` shortcuts and editable-target guards, connector creation/styling/safe deletion with `IMMEDIATELY` history capture, WB-3 autosave + reload restoration of `customData`/bindings, native undo/redo dispatch).
 
 Unverified WB-4 caveat: tests use a stateful Excalidraw mock; interactive connector-move behavior in a real browser has not been exercised here.
+Unverified WB-5 caveat: drag/drop and canvas interaction were tested through component/adapter mocks; a real-browser pass on large boards has not been run.
 
 ## Database and migration status
 

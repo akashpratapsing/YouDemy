@@ -2,7 +2,7 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
-## Unreleased (WB-4, verified 2026-12-26)
+## Unreleased (WB-4 and WB-5, verified 2026-12-26)
 
 ### Added — Whiteboard WB-4 structured diagramming and mind maps
 - Extended `canvasAdapter.ts` as the sole Excalidraw boundary with genuine bound connectors: `startBinding`/`endBinding` plus shape `boundElements`, straight/curved/elbowed geometry, direction/arrowheads, stroke color/width derived from AppState defaults, move-following geometry refresh (`refreshBoundArrowGeometry`), and safe deletion that cleans up dangling bindings.
@@ -11,6 +11,13 @@ Chronological record of significant changes. Dates come from Git commit history 
 - Reused WB-3 `useWhiteboardAutosave.ts` for persistence and Excalidraw native history (`CaptureUpdateAction.IMMEDIATELY`) for undo/redo; bindings and `customData` survive serialization/restoration and save/reload. No backend, API, or migration changes.
 - Added `frontend/src/__tests__/mindMapService.test.ts` (10 tests) and `frontend/src/__tests__/whiteboardMindMap.test.tsx` (5 tests).
 - Verified locally: backend **53 tests run, 0 failures, 0 errors, 4 skipped**; frontend **66 tests passed across 10 files**, typecheck and production build succeed. Docker-only Testcontainers tests and real-browser interactive connector-move behavior remain unverified locally.
+
+### Added — Whiteboard WB-5 layers and alignment
+- Added `WhiteboardLayersPanel.tsx` for top-first layers, multi-selection, rename, drag/drop reorder, front/back/forward/backward actions, locking, reversible visibility, Show All Hidden, safe deletion, and collapsible mind-map hierarchy. Added the arrangement toolbar with all six alignments, horizontal/vertical distribution, equal spacing, grouping/ungrouping, stacking, lock, and hide actions.
+- Extended `canvasAdapter.ts` with native group IDs and locking, fractional z-order synchronization, bound-text/connector-aware layer operations, rotation-aware bounding-box alignment, and soft-hidden serialization/fingerprinting. Uses Excalidraw's `getSceneElementsIncludingDeleted()` so visibility remains reversible after any later scene update; no backend/API/migration changes and no second history system.
+- Integrated the panels into `WhiteboardEditorPage.tsx` and the layer toggle into `WhiteboardToolbar.tsx`. Updated `mindMapService.ts` so WB-4 scene changes preserve soft-hidden objects.
+- Added `whiteboardLayers.test.ts` (6 tests) plus editor integration coverage for panel activation and alignment. Focused WB-4/WB-5 tests passed; final frontend run: **73 tests passed across 11 files**, typecheck and production build succeeded. The build reports existing large-chunk warnings. Backend: **53 run, 0 failures, 0 errors, 4 Docker-only skips**.
+- The Maven wrapper PowerShell bootstrap fails before Maven starts because `.Target[0]` is null in this environment; cached Maven 3.9.9 ran the same backend suite successfully with an explicit local repository. Real-browser drag/drop and large-board interactions remain unverified.
 
 ## 2026-12-26
 
