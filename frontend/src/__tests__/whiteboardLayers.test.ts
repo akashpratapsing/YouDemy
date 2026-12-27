@@ -214,4 +214,117 @@ describe('whiteboard layers and arrangement (WB-5)', () => {
       .sort((a, b) => a - b);
     expect(centers[1] - centers[0]).toBeCloseTo(centers[2] - centers[1]);
   });
+
+  it('preserves soft-hidden layers when reordering forward and backward across them', () => {
+    const hidden = {
+      ...shape('hidden', 5, 5),
+      isDeleted: true,
+      customData: { youdemyLayer: { hidden: true } },
+    } as unknown as OrderedExcalidrawElement;
+    const initial = [shape('first', 0, 0), hidden, shape('second', 60, 0)];
+
+    const forward = fakeApi(initial, ['first']);
+    expect(reorderCanvasLayer(forward.api, 'forward')).toBe(true);
+    expect(forward.elements().map((element) => element.id)).toEqual(['second', 'first', 'hidden']);
+    expect(isLayerHidden(forward.elements().find((element) => element.id === 'hidden')!)).toBe(true);
+
+    const backward = fakeApi(initial, ['second']);
+    expect(reorderCanvasLayer(backward.api, 'backward')).toBe(true);
+    expect(backward.elements().map((element) => element.id)).toEqual(['second', 'first', 'hidden']);
+    expect(isLayerHidden(backward.elements().find((element) => element.id === 'hidden')!)).toBe(true);
+  });
+
+  it('aligns and distributes connected shapes without treating bound arrows as items', () => {
+    const first = { ...shape('first', 0, 0), boundElements: [{ id: 'r1', type: 'arrow' }] } as unknown as OrderedExcalidrawElement;
+    const second = {
+      ...shape('second', 100, 10),
+      boundElements: [{ id: 'r1', type: 'arrow' }, { id: 'r2', type: 'arrow' }],
+    } as unknown as OrderedExcalidrawElement;
+    const third = { ...shape('third', 300, 5), boundElements: [{ id: 'r2', type: 'arrow' }] } as unknown as OrderedExcalidrawElement;
+    const r1 = {
+      ...shape('r1', 20, 5, 80, 10),
+      type: 'arrow',
+      startBinding: { elementId: 'first' },
+      endBinding: { elementId: 'second' },
+    } as unknown as OrderedExcalidrawElement;
+    const r2 = {
+      ...shape('r2', 120, 5, 180, 10),
+      type: 'arrow',
+      startBinding: { elementId: 'second' },
+      endBinding: { elementId: 'third' },
+    } as unknown as OrderedExcalidrawElement;
+    const initial = [first, second, third, r1, r2];
+
+    const distributed = fakeApi(initial, ['first', 'second', 'third']);
+    expect(distributeCanvasElements(distributed.api, 'horizontal')).toBe(true);
+    const xs = ['first', 'second', 'third'].map((id) => distributed.elements().find((el) => el.id === id)!.x);
+    expect(xs[1] - xs[0]).toBeCloseTo(xs[2] - xs[1]);
+    expect(distributed.elements().filter((el) => el.type === 'arrow').every((el) => !el.isDeleted)).toBe(true);
+
+    const aligned = fakeApi(initial, ['first', 'second', 'third']);
+    expect(alignCanvasElements(aligned.api, 'top')).toBe(true);
+    const tops = ['first', 'second', 'third'].map((id) => aligned.elements().find((el) => el.id === id)!.y);
+    expect(new Set(tops).size).toBe(1);
+  });
+
+  it('restores bound label bindings when showing hidden layers after a reload', () => {
+    const container = {
+      ...shape('note', 0, 0, 40, 40),
+      boundElements: [{ id: 'label', type: 'text' }],
+    } as unknown as OrderedExcalidrawElement;
+    const label = {
+      ...shape('label', 4, 4, 12, 8),
+      type: 'text',
+      containerId: 'note',
+    } as unknown as OrderedExcalidrawElement;
+    const fake = fakeApi([container, label], ['note']);
+    expect(hideCanvasLayers(fake.api)).toBe(true);
+    const saved = serializeExcalidrawScene(getCanvasElements(fake.api), {}, {});
+    // Excalidraw's restore({ repairBindings: true }) strips boundElements to deleted labels.
+    const reloaded = saved.elements.map((el) =>
+      el.id === 'note' ? { ...el, boundElements: [] } : el,
+    ) as unknown as OrderedExcalidrawElement[];
+    const reopened = fakeApi(reloaded);
+    expect(showCanvasLayers(reopened.api)).toBe(true);
+    expect(reopened.elements().find((el) => el.id === 'note')?.boundElements)
+      .toEqual([{ id: 'label', type: 'text' }]);
+    expect(reopened.elements().find((el) => el.id === 'label')?.isDeleted).toBe(false);
+  });
+
+  it('never moves locked elements during alignment or distribution', () => {
+    const initial = [
+      { ...shape('locked', 0, 0), locked: true },
+      shape('free', 100, 0),
+      shape('third', 200, 0),
+    ];
+    const aligned = fakeApi(initial, ['locked', 'free', 'third']);
+    expect(alignCanvasElements(aligned.api, 'right')).toBe(true);
+    expect(aligned.elements().find((el) => el.id === 'locked')?.x).toBe(0);
+    expect(aligned.elements().find((el) => el.id === 'free')?.x).toBe(200);
+    expect(aligned.elements().find((el) => el.id === 'third')?.x).toBe(200);
+
+    const oneLocked = fakeApi(initial.slice(0, 2), ['locked', 'free']);
+    expect(readCanvasSnapshot({}, oneLocked.elements(), false).layers.canAlign).toBe(false);
+    expect(alignCanvasElements(oneLocked.api, 'left')).toBe(false);
+    expect(oneLocked.elements().find((el) => el.id === 'free')?.x).toBe(100);
+  });
+
+  it('counts hidden layer rows and bases arrangement capabilities on logical units', () => {
+    const container = {
+      ...shape('note', 0, 0, 40, 40),
+      boundElements: [{ id: 'label', type: 'text' }],
+    } as unknown as OrderedExcalidrawElement;
+    const label = {
+      ...shape('label', 4, 4, 12, 8),
+      type: 'text',
+      containerId: 'note',
+    } as unknown as OrderedExcalidrawElement;
+    const fake = fakeApi([container, label], ['note']);
+    const before = readCanvasSnapshot({}, fake.elements(), false);
+    expect(before.layers.canGroup).toBe(false);
+    expect(before.layers.canAlign).toBe(false);
+    expect(hideCanvasLayers(fake.api)).toBe(true);
+    const after = readCanvasSnapshot({}, getCanvasElements(fake.api), false);
+    expect(after.layers.hiddenCount).toBe(1);
+  });
 });

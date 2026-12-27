@@ -2,19 +2,19 @@
 
 ## Current development objective
 
-Implement **WB-6: Export** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), and V8 Layerbase rollout (`v8`) are complete; WB-4 and WB-5 are implemented and locally verified in the working tree (uncommitted).
+Implement **WB-6: Export** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 (`0133642`), and V8 Layerbase rollout (`v8`) are complete and pushed; WB-5 independent-review fixes are verified locally and uncommitted.
 
-## WB-5 implementation status (2026-12-26, uncommitted)
+## WB-5 implementation status (2026-12-27; committed in `0133642`, review fixes uncommitted)
 
 - Added `WhiteboardLayersPanel.tsx` with top-first object/group rows, multi-selection, inline rename, drag/drop ordering, front/back/forward/backward controls, lock/unlock, hide/show, Show All Hidden, delete, and collapsible hierarchy rows for mind maps.
 - Added `WhiteboardAlignmentToolbar.tsx` with left/center/right and top/middle/bottom alignment, horizontal/vertical distribution, equal horizontal/vertical spacing, grouping/ungrouping, stacking, lock, and hide actions. Controls disable when selection size is insufficient.
-- Extended `canvasAdapter.ts` with Excalidraw-native `groupIds`, `locked`, order/index, reversible hidden metadata, safe bound-element deletion, rotation-aware bounds, alignment/distribution, and selected-layer operations. Uses existing Excalidraw fractional `index` values with the `fractional-indexing` package; no separate canvas/history layer.
+- Extended `canvasAdapter.ts` with Excalidraw-native `groupIds`, `locked`, order/index, reversible hidden metadata, safe bound-element deletion, rotation-aware bounds, alignment/distribution, and selected-layer operations. No separate canvas/history layer; the temporary `fractional-indexing` direct dependency was removed and Excalidraw's `syncInvalidIndices` handles reindexing only affected runs.
 - Integrated both panels in `WhiteboardEditorPage.tsx` and the layer toggle in `WhiteboardToolbar.tsx`. The adapter uses `getSceneElementsIncludingDeleted()` because Excalidraw's regular getter drops deleted elements; hidden elements now survive later edits, saves, fingerprints, and deserialization. Restoring hidden connectors waits until their bound endpoints are visible.
-- Added `whiteboardLayers.test.ts` (6 tests) and a contextual editor integration test. Existing WB-4 mind-map service and connectors now preserve soft-hidden elements during updates.
-- Verification (2026-12-26): backend 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend typecheck passes, **73 tests passed across 11 files**, and production build succeeds (Vite chunk-size warnings). Maven wrapper startup hits a null `.Target[0]` in its PowerShell bootstrap; cached Maven 3.9.9 ran the same backend suite successfully with the repository path supplied.
-- Real-browser drag/drop and large-board behavior remain unverified; component and adapter tests use Excalidraw mocks.
+- Independent-review fixes (uncommitted): preserve soft-hidden elements across forward/backward reorder swaps; exclude bound arrows and locked elements from alignment/distribution units; restore `boundElements` for bound labels when showing hidden containers after a reload; align `hiddenCount`, `canGroup`, `canAlign`, and `canDistribute` with visible rows/logical units. Added 5 regression tests in `whiteboardLayers.test.ts` (11 tests total).
+- Verification (2026-12-27): backend `./mvnw.cmd -q test` 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend `typecheck`, `test -- --run` (**78 tests passed across 11 files**), and `build` succeed (Vite chunk-size warnings).
+- Real-browser drag/drop and large-board behavior remain unverified; component and adapter tests use Excalidraw mocks and no Playwright runner is configured.
 
-## WB-4 implementation status (2026-12-26, uncommitted)
+## WB-4 implementation status (2026-12-26, committed in `598698c`)
 
 - Extended `canvasAdapter.ts` with genuine Excalidraw-bound connectors (`createBoundArrowElement`, `appendBoundArrow`, `removeBoundArrow`, `createBoundConnector`, `connectSelectedCanvasElements`, `applyConnectorAppearance`, `refreshBoundArrowGeometry`, `computeConnectorGeometry`, `getMindMapMeta`, `isBindableCanvasElement`), AppState-derived connector defaults, straight/curved/elbowed shapes, direction/arrowheads, stroke color/width, geometry refresh on node movement, and safe deletion with `boundElements` cleanup.
 - Added `frontend/src/components/whiteboards/mindMapService.ts` (`createMindMapRoot`, `addMindMapChild`, `addMindMapSibling`, `addMindMapParent`, `deleteMindMapSelection`, `layoutMindMap`, `applyMindMapLayout`, `getSelectedMindMapNodeId`, `isMindMapNode`, `isMindMapEdge`) using Excalidraw-native rectangles with bound text and bound arrows, `customData` hierarchy metadata, child reparenting on deletion, and deterministic layout.
@@ -52,7 +52,7 @@ Implement **WB-6: Export** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-
 
 ## Next decision
 
-WB-5 is complete and locally verified. The next planned phase is **WB-6: Export** (PNG, SVG, PDF); no commit, push, or deployment has been performed. Do not implement WB-7, AI, collaboration, sharing, or comments as part of WB-6.
+WB-5 is committed, pushed, and locally verified; its review fixes are verified in the working tree. The next planned phase is **WB-6: Export** (PNG, SVG, PDF); no commit, push, or deployment of the review fixes has been performed. Do not implement WB-7, AI, collaboration, sharing, or comments as part of WB-6.
 
 ## Relevant files
 

@@ -1,5 +1,4 @@
 import { CaptureUpdateAction, newElementWith } from '@excalidraw/excalidraw';
-import { generateNKeysBetween } from 'fractional-indexing';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import type { OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, BinaryFiles, ToolType } from '@excalidraw/excalidraw/types';
@@ -1084,19 +1083,25 @@ function buildLayerEntries(
   const allInSameGroup = uniqueGroupIds.size === 1 &&
     selectedElements.every((el) => el.groupIds?.includes([...uniqueGroupIds][0]));
   const canUngroup = allInSameGroup && uniqueGroupIds.size > 0;
+  // Count logical units (groups, containers with labels, standalone shapes) so
+  // bound text, locked objects, and connectors don't enable arrangement controls.
+  const logicalUnits = alignmentUnits(elements, effectiveSelected).length;
+  const rootSelectionCount = selectedElements.filter(
+    (el) => !isBoundText(el) && el.type !== 'arrow',
+  ).length;
 
   return {
     entries,
     capabilities: {
       hasSelection: selectedIdsList.length > 0,
       canReorder: selectedIdsList.length > 0,
-      canGroup: selectedElements.length >= 2 && !canUngroup,
+      canGroup: rootSelectionCount >= 2 && !canUngroup,
       canUngroup,
-      canAlign: selectedElements.length >= 2,
-      canDistribute: selectedElements.length >= 3,
+      canAlign: logicalUnits >= 2,
+      canDistribute: logicalUnits >= 3,
       canLock: selectedIdsList.length > 0,
       canHide: selectedIdsList.length > 0,
-      hiddenCount: elements.filter((el) => el.isDeleted && isSoftDeletedLayer(el)).length,
+      hiddenCount: entries.filter((entry) => entry.hidden).length,
       allSelectedLocked: selectedIdsList.length > 0 && selectedElements.every((el) => el.locked),
       allSelectedHidden: false,
     },
@@ -1423,18 +1428,6 @@ function expandSelection(
   return expanded;
 }
 
-/**
- * Reassigns fractional z-indices to match array order using Excalidraw's
- * fractional-indexing scheme, so `updateScene()` cannot reshuffle them.
- */
-function syncIndicesToOrder(elements: readonly OrderedExcalidrawElement[]): OrderedExcalidrawElement[] {
-  if (elements.length === 0) return [];
-  const keys = generateNKeysBetween(null, null, elements.length);
-  return elements.map((element, i) =>
-    element.index === keys[i] ? element : (bumpElement(element, { index: keys[i] }) as OrderedExcalidrawElement),
-  );
-}
-
 /** Contiguous runs of element array indices that make up one logical layer. */
 function contiguousRuns(indices: readonly number[]): number[][] {
   const sorted = [...indices].sort((a, b) => a - b);
@@ -1491,8 +1484,10 @@ function commitLayerScene(
   elements: readonly OrderedExcalidrawElement[],
   selection?: Set<string>,
 ) {
+  // Excalidraw's updateScene() calls syncInvalidIndices() on the reordered array,
+  // reassigning only the fractional indices affected by the move.
   api.updateScene({
-    elements: syncIndicesToOrder(elements),
+    elements,
     ...(selection ? { appState: updateSelection(selection) as AppState } : {}),
     captureUpdate: LAYER_CAPTURE,
   });
@@ -1566,7 +1561,18 @@ export function reorderCanvasLayer(
       const replacement = forward ? [...swapMoving, ...moving] : [...moving, ...swapMoving];
       const replaceStart = Math.min(boundary, ...swapRun);
       const replaceEnd = Math.max(boundary, ...swapRun);
-      next = [...next.slice(0, replaceStart), ...replacement, ...next.slice(replaceEnd + 1)];
+      // Soft-hidden layers can sit between the two visible runs. Keep them in
+      // the document instead of dropping them when splicing the visible swap.
+      const replaced = new Set([...run, ...swapRun]);
+      const preserved = next
+        .slice(replaceStart, replaceEnd + 1)
+        .filter((_, offset) => !replaced.has(replaceStart + offset));
+      next = [
+        ...next.slice(0, replaceStart),
+        ...replacement,
+        ...preserved,
+        ...next.slice(replaceEnd + 1),
+      ];
     }
   } else if (direction === 'moveAbove' || direction === 'moveBelow') {
     if (!targetId) return false;
@@ -1678,11 +1684,33 @@ export function showCanvasLayers(api: WhiteboardSceneApi, ids?: readonly string[
     }
   }
   if (toRestore.size === 0) return false;
-  const next = elements.map((el) =>
+  const restored = elements.map((el) =>
     toRestore.has(el.id) && el.isDeleted && isSoftDeletedLayer(el)
       ? withLayerMeta(bumpElement(el, { isDeleted: false }) as OrderedExcalidrawElement, { hidden: false })
       : el,
   );
+  // Excalidraw's restore({ repairBindings: true }) drops boundElements entries
+  // referencing deleted bound text. Re-establish those links on show so hidden
+  // labels remain bound to their containers after a save/reload cycle.
+  const restoredLabelsByContainer = new Map<string, string[]>();
+  for (const el of restored) {
+    if (!toRestore.has(el.id) || !isBoundText(el)) continue;
+    const containerId = (el as { containerId?: string | null }).containerId;
+    if (!containerId || !toRestore.has(containerId)) continue;
+    const labels = restoredLabelsByContainer.get(containerId) ?? [];
+    labels.push(el.id);
+    restoredLabelsByContainer.set(containerId, labels);
+  }
+  const next = restored.map((el) => {
+    const labelIds = restoredLabelsByContainer.get(el.id);
+    if (!labelIds?.length) return el;
+    const existing = el.boundElements ?? [];
+    const missing = labelIds.filter((id) => !existing.some((bound) => bound.id === id));
+    if (missing.length === 0) return el;
+    return bumpElement(el, {
+      boundElements: [...existing, ...missing.map((id) => ({ id, type: 'text' }))],
+    }) as OrderedExcalidrawElement;
+  });
   const selection = new Set<string>();
   for (const id of targets) {
     if (byId.has(id)) selection.add(id);
@@ -1894,10 +1922,19 @@ function alignmentUnits(
   };
 
   for (const element of elements) {
-    if (!selected.has(element.id) || seen.has(element.id) || !isLayerVisible(element)) continue;
+    // Locked objects must not move during alignment/distribution, and bound
+    // arrows are handled by the binding pass below (not as standalone units).
+    if (
+      !selected.has(element.id) ||
+      seen.has(element.id) ||
+      !isLayerVisible(element) ||
+      element.locked ||
+      element.type === 'arrow'
+    ) continue;
     const groupId = element.groupIds?.[element.groupIds.length - 1];
     if (groupId) {
       const groupMembers = elements.filter((el) => isLayerVisible(el) && el.groupIds?.includes(groupId));
+      if (groupMembers.some((el) => el.locked)) continue;
       const boundTexts = groupMembers
         .map((el) => boundTextIdFor(el, byId))
         .filter((id): id is string => Boolean(id && selected.has(id)));
@@ -1905,9 +1942,11 @@ function alignmentUnits(
       continue;
     }
     const boundText = boundTextIdFor(element, byId);
+    const bound = boundText && selected.has(boundText) ? byId.get(boundText) : undefined;
+    if (bound?.locked) continue;
     const containerId = (element as { containerId?: string | null }).containerId;
     if (isBoundText(element) && containerId && selected.has(containerId)) continue;
-    addUnit(boundText && selected.has(boundText) ? [element, byId.get(boundText)!] : [element]);
+    addUnit(bound ? [element, bound] : [element]);
   }
 
   // Connectors bound at both ends follow the movement of their bound shapes so
