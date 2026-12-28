@@ -2,9 +2,9 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
-## Unreleased (WB-6 export, verified 2026-12-28)
+## 2026-12-28
 
-### Added — Whiteboard WB-6 PNG/SVG/PDF export (uncommitted, frontend-only)
+### Added — Whiteboard WB-6 PNG/SVG/PDF export (committed in `da5cfad`, pushed, frontend-only)
 - Added `frontend/src/components/whiteboards/export/` (`exportTypes.ts`, `exportDownload.ts`, `whiteboardExportService.ts`, `pngExport.ts`, `svgExport.ts`, `pdfExport.ts`) and `WhiteboardExportDialog.tsx`; wired a compact Export button in `WhiteboardToolbar.tsx` and a frozen `exportSnapshot` in `WhiteboardEditorPage.tsx`. Exported `ElementBounds` / `getCanvasElementBounds` from `canvasAdapter.ts`.
 - PNG uses Excalidraw's native `exportToBlob` (1×–3× resolution, background and transparent-background options); SVG uses native `exportToSvg` (vector shapes, text, arrowheads); PDF uses native `exportToCanvas` plus the single new dependency `jspdf@^4.2.1` (A4/US Letter/A3, portrait/landscape, fit-to-page or overlapping tiles, capped render scale for large boards). PDF contains high-resolution rasterized artwork, not selectable vector text.
 - Hidden/soft-deleted layers are excluded; locked visible elements are included; selection scope expands to bound text and connectors whose endpoints are both included; filenames are sanitized from the board title. Loading, in-flight cancellation (`AbortSignal`), validation/error alerts, toasts, and object-URL revocation are implemented. Export never mutates the saved document, selection, history, IDs, order, groups, bindings, or autosave; no backend, API, migration, or JSONB schema changes.

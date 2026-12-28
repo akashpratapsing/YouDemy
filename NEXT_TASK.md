@@ -2,9 +2,9 @@
 
 ## Current development objective
 
-Implement **WB-7: Stabilization and Release** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 plus review fixes (`0133642`, `42dcc07`), and V8 Layerbase rollout (`v8`) are complete and pushed. **WB-6 export is implemented and locally verified in the working tree (uncommitted).**
+Implement **WB-7: Stabilization and Release** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 plus review fixes (`0133642`, `42dcc07`), WB-6 export (`da5cfad`), and V8 Layerbase rollout (`v8`) are complete and pushed.
 
-## WB-6 implementation status (2026-12-28; uncommitted, no commit/push/deploy)
+## WB-6 implementation status (2026-12-28; committed in `da5cfad`, pushed, locally verified)
 
 - Added `frontend/src/components/whiteboards/export/` (`exportTypes.ts`, `exportDownload.ts`, `whiteboardExportService.ts`, `pngExport.ts`, `svgExport.ts`, `pdfExport.ts`), `WhiteboardExportDialog.tsx`, an Export button in `WhiteboardToolbar.tsx`, and frozen `exportSnapshot` wiring in `WhiteboardEditorPage.tsx`. Exported `ElementBounds` / `getCanvasElementBounds` from `canvasAdapter.ts`.
 - Added one frontend dependency: `jspdf@^4.2.1`. No backend, API, migration, or JSONB schema changes; no second canvas engine, history, or test framework.
@@ -63,7 +63,7 @@ Implement **WB-7: Stabilization and Release** from `docs/WHITEBOARD_SPEC.md` as 
 
 ## Next decision
 
-WB-6 is implemented and locally verified in the working tree (uncommitted); WB-5 and its review fixes are committed, pushed, and locally verified. Before committing WB-6, perform the real-browser checks in `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`. The next planned phase after WB-6 is **WB-7: Stabilization and Release**; do not implement AI, collaboration, sharing, or comments. No commit, push, or deployment has been performed for WB-6.
+WB-6 is committed (`da5cfad`), pushed, and locally verified; WB-5 and its review fixes are likewise committed, pushed, and locally verified. Before release, perform the real-browser checks in `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`. The next planned phase is **WB-7: Stabilization and Release**; do not implement AI, collaboration, sharing, or comments. No deployment has been performed for WB-6.
 
 ## Relevant files
 
