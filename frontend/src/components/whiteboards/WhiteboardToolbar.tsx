@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
+  Download,
   Grid3X3,
   Layers3,
   Loader2,
@@ -55,6 +56,7 @@ interface WhiteboardToolbarProps {
   onToggleGrid: () => void;
   layersOpen: boolean;
   onToggleLayers: () => void;
+  onOpenExport: () => void;
 }
 
 export function WhiteboardToolbar({
@@ -78,6 +80,7 @@ export function WhiteboardToolbar({
   onToggleGrid,
   layersOpen,
   onToggleLayers,
+  onOpenExport,
 }: WhiteboardToolbarProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -275,6 +278,17 @@ export function WhiteboardToolbar({
           className={cn('h-8 w-8', layersOpen && 'bg-accent text-accent-foreground')}
         >
           <Layers3 className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Export whiteboard"
+          title="Export whiteboard (PNG, SVG, PDF)"
+          onClick={onOpenExport}
+          className="h-8 gap-1.5 px-2.5 text-xs font-medium"
+        >
+          <Download className="h-4 w-4" />Export
         </Button>
       </div>
     </header>

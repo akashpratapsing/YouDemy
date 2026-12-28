@@ -30,6 +30,7 @@ const mockExcalidrawApi = vi.hoisted(() => {
     updateScene: vi.fn(),
     getAppState: vi.fn(() => state.appState),
     getSceneElements: vi.fn(() => state.elements),
+    getFiles: vi.fn(() => ({})),
     scrollToContent: vi.fn(),
   };
 });
@@ -45,6 +46,9 @@ vi.mock('@excalidraw/excalidraw', () => ({
     ...updates,
     version: Number(element.version ?? 1) + 1,
   }),
+  exportToBlob: vi.fn(),
+  exportToSvg: vi.fn(),
+  exportToCanvas: vi.fn(),
   Excalidraw: (props: {
     initialData?: unknown;
     excalidrawAPI?: (api: unknown) => void;
@@ -839,5 +843,20 @@ describe('whiteboard autosave and persistence (WB-3)', () => {
     await screen.findByText('Mind Map');
     expect(screen.getByTestId('whiteboard-save-status')).toHaveTextContent('All changes saved');
     expect(window.localStorage.getItem('youdemy.wb.recovery.anon.wb-2')).toBeNull();
+  });
+});
+
+describe('whiteboard export integration (WB-6)', () => {
+  it('opens the export dialog from the toolbar without mutating the canvas', async () => {
+    renderEditor();
+    await screen.findByText('Architecture Diagram');
+    const user = userEvent.setup();
+
+    mockExcalidrawApi.updateScene.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Export whiteboard' }));
+    expect(await screen.findByRole('dialog', { name: 'Export Whiteboard' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'PNG' })).toHaveAttribute('aria-pressed', 'true');
+    expect(mockExcalidrawApi.updateScene).not.toHaveBeenCalled();
+    expect(mockExcalidrawApi.setActiveTool).not.toHaveBeenCalled();
   });
 });

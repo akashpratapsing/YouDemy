@@ -42,6 +42,8 @@ import {
 } from '@/components/whiteboards/canvasAdapter';
 import { WhiteboardAlignmentToolbar } from '@/components/whiteboards/WhiteboardAlignmentToolbar';
 import { WhiteboardCanvas } from '@/components/whiteboards/WhiteboardCanvas';
+import { WhiteboardExportDialog } from '@/components/whiteboards/WhiteboardExportDialog';
+import type { ExportSceneSnapshot } from '@/components/whiteboards/export/exportTypes';
 import { WhiteboardLayersPanel } from '@/components/whiteboards/WhiteboardLayersPanel';
 import { WhiteboardMindMapBar } from '@/components/whiteboards/WhiteboardMindMapBar';
 import { WhiteboardPropertiesPanel } from '@/components/whiteboards/WhiteboardPropertiesPanel';
@@ -135,12 +137,14 @@ export function WhiteboardEditorPage() {
   const [snapshot, setSnapshot] = useState<CanvasSnapshot>(INITIAL_SNAPSHOT);
   const [stickyPresetActive, setStickyPresetActive] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
+  const [exportSnapshot, setExportSnapshot] = useState<ExportSceneSnapshot | null>(null);
 
   // Reset transient tool/selection UI when switching between boards.
   useEffect(() => {
     stickyPresetActiveRef.current = false;
     setStickyPresetActive(false);
     setLayersOpen(false);
+    setExportSnapshot(null);
     setSnapshot(INITIAL_SNAPSHOT);
   }, [whiteboardId]);
 
@@ -389,6 +393,19 @@ export function WhiteboardEditorPage() {
     }
   }, [renameWhiteboard, whiteboardId]);
 
+  const handleOpenExport = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    // Freeze the scene at dialog open so export cannot mutate the editor or
+    // race with subsequent canvas edits, autosave, selection, or history.
+    setExportSnapshot({
+      elements: [...getCanvasElements(api)],
+      appState: { ...api.getAppState() },
+      files: { ...api.getFiles() },
+      title: whiteboard?.title ?? 'Untitled Whiteboard',
+    });
+  }, [whiteboard?.title]);
+
   const handleBack = useCallback(async () => {
     const allowed = await autosave.confirmNavigation();
     if (allowed) navigate('/whiteboards');
@@ -459,6 +476,7 @@ export function WhiteboardEditorPage() {
         onToggleGrid={handleToggleGrid}
         layersOpen={layersOpen}
         onToggleLayers={() => setLayersOpen((open) => !open)}
+        onOpenExport={handleOpenExport}
       />
 
       {autosave.status === 'conflict' ? (
@@ -599,6 +617,14 @@ export function WhiteboardEditorPage() {
           </div>
         ) : null}
       </div>
+      <WhiteboardExportDialog
+        open={Boolean(exportSnapshot)}
+        onOpenChange={(open) => {
+          if (!open) setExportSnapshot(null);
+        }}
+        snapshot={exportSnapshot}
+        hasSelection={Object.keys(exportSnapshot?.appState.selectedElementIds ?? {}).length > 0}
+      />
     </div>
   );
 }

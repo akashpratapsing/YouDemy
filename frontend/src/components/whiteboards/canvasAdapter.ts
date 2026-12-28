@@ -1843,7 +1843,7 @@ export function ungroupCanvasElements(api: WhiteboardSceneApi): boolean {
   return true;
 }
 
-interface ElementBounds {
+export interface ElementBounds {
   minX: number;
   minY: number;
   maxX: number;
@@ -1855,7 +1855,7 @@ interface ElementBounds {
 }
 
 /** Rotation-aware axis-aligned bounding box for a single element. */
-function elementBounds(element: OrderedExcalidrawElement): ElementBounds {
+export function getCanvasElementBounds(element: OrderedExcalidrawElement): ElementBounds {
   const cx = element.x + element.width / 2;
   const cy = element.y + element.height / 2;
   const angle = element.angle ?? 0;
@@ -2001,7 +2001,7 @@ function alignmentOffsets(
   units: OrderedExcalidrawElement[][],
   mode: AlignmentMode,
 ): Map<string, { dx: number; dy: number }> {
-  const bounds = units.map((unit) => unionBounds(unit.map(elementBounds)));
+  const bounds = units.map((unit) => unionBounds(unit.map(getCanvasElementBounds)));
   const common = unionBounds(bounds);
   const offsets = new Map<string, { dx: number; dy: number }>();
   units.forEach((unit, index) => {
@@ -2052,7 +2052,7 @@ export function distributeCanvasElements(api: WhiteboardSceneApi, mode: Distribu
   const horizontal = mode === 'horizontal' || mode === 'equalSpacingHorizontal';
   const extent = horizontal ? 'width' : 'height';
   const start = horizontal ? 'minX' : 'minY';
-  const boxes = units.map((unit) => unionBounds(unit.map(elementBounds)));
+  const boxes = units.map((unit) => unionBounds(unit.map(getCanvasElementBounds)));
   const sorted = boxes.map((box, index) => ({ box, index })).sort((a, b) => a.box[start] - b.box[start]);
   // Equal-center spacing: distribute centers evenly while preserving the
   // outermost centers so dimensions and overall span remain unchanged.

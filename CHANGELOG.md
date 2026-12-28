@@ -2,9 +2,17 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
-## Unreleased (WB-5 review fixes, verified 2026-12-27)
+## Unreleased (WB-6 export, verified 2026-12-28)
 
-### Fixed — Whiteboard WB-5 independent review follow-ups
+### Added — Whiteboard WB-6 PNG/SVG/PDF export (uncommitted, frontend-only)
+- Added `frontend/src/components/whiteboards/export/` (`exportTypes.ts`, `exportDownload.ts`, `whiteboardExportService.ts`, `pngExport.ts`, `svgExport.ts`, `pdfExport.ts`) and `WhiteboardExportDialog.tsx`; wired a compact Export button in `WhiteboardToolbar.tsx` and a frozen `exportSnapshot` in `WhiteboardEditorPage.tsx`. Exported `ElementBounds` / `getCanvasElementBounds` from `canvasAdapter.ts`.
+- PNG uses Excalidraw's native `exportToBlob` (1×–3× resolution, background and transparent-background options); SVG uses native `exportToSvg` (vector shapes, text, arrowheads); PDF uses native `exportToCanvas` plus the single new dependency `jspdf@^4.2.1` (A4/US Letter/A3, portrait/landscape, fit-to-page or overlapping tiles, capped render scale for large boards). PDF contains high-resolution rasterized artwork, not selectable vector text.
+- Hidden/soft-deleted layers are excluded; locked visible elements are included; selection scope expands to bound text and connectors whose endpoints are both included; filenames are sanitized from the board title. Loading, in-flight cancellation (`AbortSignal`), validation/error alerts, toasts, and object-URL revocation are implemented. Export never mutates the saved document, selection, history, IDs, order, groups, bindings, or autosave; no backend, API, migration, or JSONB schema changes.
+- Added `whiteboardExport.test.ts` (15 tests), `whiteboardExportDialog.test.tsx` (6 tests), and non-mutating toolbar trigger coverage in `whiteboards.test.tsx` (21 tests); set `testTimeout: 10000` in `vitest.config.ts` for suite stability. Verified locally: backend **53 run, 0 failures, 0 errors, 4 Docker-only skips**; frontend **100 tests passed across 13 files**, `typecheck`, and `build` succeed; `git diff --check` clean (LF/CRLF warnings only). Real-browser visual verification remains pending; see `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`.
+
+## 2026-12-27
+
+### Fixed — Whiteboard WB-5 independent review follow-ups (committed in `42dcc07`, pushed)
 - Preserved soft-hidden layers when `reorderCanvasLayer` swaps forward/backward across hidden elements (previously spliced out and permanently lost).
 - Excluded bound arrows and locked elements from alignment/distribution units so connected shapes align/distribute correctly and locked objects never move; arrangement capabilities now count logical units.
 - Re-established container `boundElements` when showing hidden bound labels after a save/reload cycle, since Excalidraw's `restore({ repairBindings: true })` strips links to deleted labels.

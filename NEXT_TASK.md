@@ -2,16 +2,26 @@
 
 ## Current development objective
 
-Implement **WB-6: Export** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 (`0133642`), and V8 Layerbase rollout (`v8`) are complete and pushed; WB-5 independent-review fixes are verified locally and uncommitted.
+Implement **WB-7: Stabilization and Release** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 plus review fixes (`0133642`, `42dcc07`), and V8 Layerbase rollout (`v8`) are complete and pushed. **WB-6 export is implemented and locally verified in the working tree (uncommitted).**
 
-## WB-5 implementation status (2026-12-27; committed in `0133642`, review fixes uncommitted)
+## WB-6 implementation status (2026-12-28; uncommitted, no commit/push/deploy)
+
+- Added `frontend/src/components/whiteboards/export/` (`exportTypes.ts`, `exportDownload.ts`, `whiteboardExportService.ts`, `pngExport.ts`, `svgExport.ts`, `pdfExport.ts`), `WhiteboardExportDialog.tsx`, an Export button in `WhiteboardToolbar.tsx`, and frozen `exportSnapshot` wiring in `WhiteboardEditorPage.tsx`. Exported `ElementBounds` / `getCanvasElementBounds` from `canvasAdapter.ts`.
+- Added one frontend dependency: `jspdf@^4.2.1`. No backend, API, migration, or JSONB schema changes; no second canvas engine, history, or test framework.
+- PNG uses native `exportToBlob` (1×–3× resolution, background/transparent options); SVG uses native `exportToSvg` (real vector shapes, text, arrowheads); PDF uses native `exportToCanvas` + `jsPDF` with A4/US Letter/A3, portrait/landscape, fit-to-page or overlapping tiles, capped render scale (`8192 px` edge / `24M px` total). PDF contains high-resolution rasterized artwork (text not selectable), documented in the UI and status docs.
+- Hidden/soft-deleted layers are excluded, locked visible elements are included, selection scope expands to bound text and connectors with both endpoints in scope, filenames are sanitized from the board title, and loading/cancel (`AbortSignal`)/error states plus object-URL revocation are implemented. The scene snapshot is frozen at dialog open so exports never mutate elements, order, groups, bindings, history, selection, or autosave.
+- Added `whiteboardExport.test.ts` (15 tests), `whiteboardExportDialog.test.tsx` (6 tests), and a non-mutating toolbar trigger test in `whiteboards.test.tsx`; updated the Excalidraw mock with `getFiles` and export functions. Set `testTimeout: 10000` in `vitest.config.ts` for parallel-suite stability.
+- Verification (2026-12-28): backend `./mvnw.cmd -q test` 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend `typecheck`, `test -- --run` (**100 tests passed across 13 files**), and `build` succeed; `git diff --check` clean (LF/CRLF warnings only).
+- **Manual browser check still required:** `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`. Real Excalidraw pixel output, downloads, and object-URL cleanup are not verified locally (mocked exporters; no Playwright runner/Chromium binary available).
+
+## WB-5 implementation status (2026-12-27; committed in `0133642`, review fixes committed in `42dcc07`)
 
 - Added `WhiteboardLayersPanel.tsx` with top-first object/group rows, multi-selection, inline rename, drag/drop ordering, front/back/forward/backward controls, lock/unlock, hide/show, Show All Hidden, delete, and collapsible hierarchy rows for mind maps.
 - Added `WhiteboardAlignmentToolbar.tsx` with left/center/right and top/middle/bottom alignment, horizontal/vertical distribution, equal horizontal/vertical spacing, grouping/ungrouping, stacking, lock, and hide actions. Controls disable when selection size is insufficient.
 - Extended `canvasAdapter.ts` with Excalidraw-native `groupIds`, `locked`, order/index, reversible hidden metadata, safe bound-element deletion, rotation-aware bounds, alignment/distribution, and selected-layer operations. No separate canvas/history layer; the temporary `fractional-indexing` direct dependency was removed and Excalidraw's `syncInvalidIndices` handles reindexing only affected runs.
 - Integrated both panels in `WhiteboardEditorPage.tsx` and the layer toggle in `WhiteboardToolbar.tsx`. The adapter uses `getSceneElementsIncludingDeleted()` because Excalidraw's regular getter drops deleted elements; hidden elements now survive later edits, saves, fingerprints, and deserialization. Restoring hidden connectors waits until their bound endpoints are visible.
-- Independent-review fixes (uncommitted): preserve soft-hidden elements across forward/backward reorder swaps; exclude bound arrows and locked elements from alignment/distribution units; restore `boundElements` for bound labels when showing hidden containers after a reload; align `hiddenCount`, `canGroup`, `canAlign`, and `canDistribute` with visible rows/logical units. Added 5 regression tests in `whiteboardLayers.test.ts` (11 tests total).
-- Verification (2026-12-27): backend `./mvnw.cmd -q test` 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend `typecheck`, `test -- --run` (**78 tests passed across 11 files**), and `build` succeed (Vite chunk-size warnings).
+- Independent-review fixes (committed & pushed in `42dcc07`): preserve soft-hidden elements across forward/backward reorder swaps; exclude bound arrows and locked elements from alignment/distribution units; restore `boundElements` for bound labels when showing hidden containers after a reload; align `hiddenCount`, `canGroup`, `canAlign`, and `canDistribute` with visible rows/logical units. Added 5 regression tests in `whiteboardLayers.test.ts` (11 tests total).
+- Verification at commit: backend `./mvnw.cmd -q test` 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend `typecheck`, `test -- --run` (**78 tests passed across 11 files**), and `build` succeed (Vite chunk-size warnings).
 - Real-browser drag/drop and large-board behavior remain unverified; component and adapter tests use Excalidraw mocks and no Playwright runner is configured.
 
 ## WB-4 implementation status (2026-12-26, committed in `598698c`)
@@ -49,14 +59,15 @@ Implement **WB-6: Export** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-
 - Live YouTube import/resync with a real `YOUTUBE_API_KEY` — tests mock `YouTubeApiClient`.
 - Render dashboard settings and redeployment (`backend` / `frontend` root dirs and `VITE_API_BASE_URL`) — repository owner action; see `DEPLOYMENT.md`.
 - Interactive WB-4 connector attachment/move behavior in a real browser — unit/integration tests use a stateful Excalidraw mock.
+- WB-6 exported PNG/SVG/PDF appearance, downloads, and object-URL cleanup in a real browser — exporters are mocked in Vitest; see `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`.
 
 ## Next decision
 
-WB-5 is committed, pushed, and locally verified; its review fixes are verified in the working tree. The next planned phase is **WB-6: Export** (PNG, SVG, PDF); no commit, push, or deployment of the review fixes has been performed. Do not implement WB-7, AI, collaboration, sharing, or comments as part of WB-6.
+WB-6 is implemented and locally verified in the working tree (uncommitted); WB-5 and its review fixes are committed, pushed, and locally verified. Before committing WB-6, perform the real-browser checks in `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`. The next planned phase after WB-6 is **WB-7: Stabilization and Release**; do not implement AI, collaboration, sharing, or comments. No commit, push, or deployment has been performed for WB-6.
 
 ## Relevant files
 
-- `docs/WHITEBOARD_SPEC.md` — WB-0–WB-7 backlog and requirements
+- `docs/WHITEBOARD_SPEC.md` — WB-0–WB-7 backlog and requirements; `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` — WB-6 manual browser checklist
 - `backend/src/main/resources/db/migration/V8__whiteboards.sql`, `backend/src/main/java/com/youdemy/whiteboard/`
-- `frontend/src/components/whiteboards/` (`canvasAdapter.ts`, `mindMapService.ts`, `WhiteboardCanvas.tsx`, `WhiteboardMindMapBar.tsx`, `WhiteboardLayersPanel.tsx`, `WhiteboardAlignmentToolbar.tsx`, `WhiteboardToolbar.tsx`, `WhiteboardToolPalette.tsx`, `WhiteboardPropertiesPanel.tsx`), `frontend/src/pages/WhiteboardEditorPage.tsx`, `frontend/src/pages/WhiteboardsPage.tsx`, `frontend/src/hooks/useWhiteboardAutosave.ts`, `frontend/src/__tests__/whiteboards.test.tsx`, `frontend/src/__tests__/whiteboardLayers.test.ts`, `frontend/src/__tests__/mindMapService.test.ts`, `frontend/src/__tests__/whiteboardMindMap.test.tsx`
+- `frontend/src/components/whiteboards/` (`canvasAdapter.ts`, `mindMapService.ts`, `WhiteboardCanvas.tsx`, `WhiteboardMindMapBar.tsx`, `WhiteboardLayersPanel.tsx`, `WhiteboardAlignmentToolbar.tsx`, `WhiteboardToolbar.tsx`, `WhiteboardToolPalette.tsx`, `WhiteboardPropertiesPanel.tsx`, `WhiteboardExportDialog.tsx`, `export/`), `frontend/src/pages/WhiteboardEditorPage.tsx`, `frontend/src/pages/WhiteboardsPage.tsx`, `frontend/src/hooks/useWhiteboardAutosave.ts`, `frontend/src/__tests__/whiteboards.test.tsx`, `frontend/src/__tests__/whiteboardLayers.test.ts`, `frontend/src/__tests__/mindMapService.test.ts`, `frontend/src/__tests__/whiteboardMindMap.test.tsx`, `frontend/src/__tests__/whiteboardExport.test.ts`, `frontend/src/__tests__/whiteboardExportDialog.test.tsx`, `frontend/vitest.config.ts`
 - `AGENTS.md`, `CURRENT_STATUS.md`, `CHANGELOG.md`, `README.md`, `DEPLOYMENT.md`, `PROGRESS.md`
