@@ -67,9 +67,10 @@ Legacy notes should appear as `VIDEO` with non-empty titles and source snapshots
 - **2026-12-20:** Flyway migrations V1–V5 applied to the Layerbase database; all 7 pre-existing video notes were backfilled as `VIDEO` notes with source snapshots.
 - **2026-12-22:** Flyway `v6` confirmed applied on Layerbase (`note_collections` V6 columns present). V6 and V7 were also executed in a rolled-back dry run: 6 existing user playlists produced 6 auto root collections and all 6 existing playlist video notes were associated with the `Spring Boot Full Course 2026` collection, while the pre-existing `JAVA` collection and its standalone note remained untouched. V7 is committed/pushed in `fc154c7` and will be recorded by Flyway on the next backend startup.
 - **2026-12-24:** whiteboard WB-0/WB-1 foundation and dashboard CRUD implemented, locally verified, and committed/pushed in `8b947cb`. Flyway history on Layerbase now reports V1–V8 applied successfully (`v8`, PostgreSQL 19.0): 6 auto root collections, 6 associated playlist video notes, the `JAVA` collection preserved, and the `whiteboards` table with 9 columns including JSONB `document_data`. The current backend started cleanly with `ddl-auto: validate` and `/actuator/health` returned `UP`.
-- Backend tests: 53 run, 0 failures, 0 errors, 4 skipped (Docker-only migration tests).
-- Frontend typecheck, 37 tests, and production build pass.
-- Local Docker runtime and live YouTube import with a real API key remain unchecked; those require Docker/a real key in the target environment.
+- **2026-12-29:** WB-7 stabilization and final QA completed locally with verdict `READY WITH LIMITATIONS`: 111/111 real-browser Chrome 159 checks passed, 0 product defects found; see `docs/WHITEBOARD_FINAL_QA_REPORT.md`, `docs/WHITEBOARD_V1_RELEASE_CHECKLIST.md`, and `docs/WHITEBOARD_KNOWN_LIMITATIONS.md`. WB-7 test/documentation changes are uncommitted pending owner approval; no deployment was performed.
+- Backend tests: 54 run, 0 failures, 0 errors, 4 skipped (Docker-only migration tests).
+- Frontend typecheck, 103 tests across 14 files, and production build pass.
+- Local Docker runtime (Testcontainers/Compose), cross-browser parity, and live YouTube import with a real API key remain unchecked; those require Docker, additional browsers, or a real key in the target environment.
 
 ## 6. Troubleshooting
 

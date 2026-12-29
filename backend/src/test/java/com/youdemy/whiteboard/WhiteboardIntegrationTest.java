@@ -237,6 +237,51 @@ class WhiteboardIntegrationTest {
                 .andExpect(jsonPath("$.data.length()").value(0));
     }
 
+    @Test
+    void searchEscapesLikeWildcardsAndLongTitlesAreTruncated() throws Exception {
+        String token = registerAndGetToken("wb-search-escape@example.com");
+        MvcResult createResult = mockMvc.perform(post("/api/whiteboards")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("title", "100% Complete_plan"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = readData(createResult).get("id").asText();
+
+        mockMvc.perform(get("/api/whiteboards")
+                        .header("Authorization", "Bearer " + token)
+                        .param("q", "100%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(id));
+
+        mockMvc.perform(get("/api/whiteboards")
+                        .header("Authorization", "Bearer " + token)
+                        .param("q", "100X"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+
+        mockMvc.perform(get("/api/whiteboards")
+                        .header("Authorization", "Bearer " + token)
+                        .param("q", "_plan"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+
+        mockMvc.perform(put("/api/whiteboards/" + id)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "A".repeat(300),
+                                "expectedVersion", 0
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        mockMvc.perform(get("/api/whiteboards/" + id)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("100% Complete_plan"));
+    }
+
     private String registerAndGetToken(String email) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -1,6 +1,6 @@
 # YouDemy – Implementation Progress
 
-Last updated: 2026-12-28 (see `CURRENT_STATUS.md` for live status)
+Last updated: 2026-12-29 (see `CURRENT_STATUS.md` for live status)
 
 ## Project Plan
 
@@ -27,7 +27,7 @@ Last updated: 2026-12-28 (see `CURRENT_STATUS.md` for live status)
 | 6 – Main Frontend | Complete | Dashboard, library, import dialog, two-panel learning page, YouTube IFrame player, search/filters/sorting, recent/completed/settings, dark mode, lazy-loaded routes. |
 | 7 – Dashboard / UX | Complete | Continue-learning cards, stats, recent activity, skeleton/empty/error states, toast feedback, responsive layouts. |
 | 8 – Independent Notes | Complete | `/notes` dashboard and `/notes/:noteId` editor, All/Standalone/Playlist/Video/Recently Updated filters, search, sort, pagination, standalone + playlist notes, video notes with parent playlist context, structured JSON editor, autosave states, detach, delete, ownership validation, V3/V4 migration/backfill. |
-| 9 – Testing | Complete | 53 backend tests (4 Docker-dependent skips), 100 frontend tests across 13 files, TypeScript check and production build pass. |
+| 9 – Testing | Complete | 54 backend tests (4 Docker-dependent skips), 103 frontend tests across 14 files, TypeScript check and production build pass; 111/111 real-browser Chrome 159 QA checks passed in WB-7. |
 | 10 – Docker / Docs | Complete with caveats | Multi-stage Dockerfiles, Nginx SPA config, Compose, `.env.example`, README, `DEPLOYMENT.md`, local H2 option. V1–V8 applied and verified on Layerbase (`v8`); Compose stack not started locally (no Docker daemon). |
 | 11 – Note Collections | Complete | Hierarchical user-owned folders, unlimited nesting with cycle protection, note assign/move/unassign, safe deletion that keeps notes, and Collections-only `/notes` explorer with breadcrumbs and search. |
 | 12 – Automatic Playlist Collections | Complete | One stable root collection per `(user_id, playlist_id)`, automatic assignment for playlist notes, resync name sync unless user customized, preservation on playlist removal, V7 backfill for existing playlists/notes, and per-user isolation. |
@@ -36,7 +36,8 @@ Last updated: 2026-12-28 (see `CURRENT_STATUS.md` for live status)
 | 15 – Whiteboards WB-3 | Complete (`7a0925d`, `c55e831`) | Document/viewport serialization, meaningful-change fingerprinting, 1.5s debounced autosave with in-flight queuing, `expectedVersion` 409 conflict recovery, toolbar save status + Retry/Reload, `beforeunload` + back-navigation guard, and per-user/board `localStorage` recovery. |
 | 16 – Whiteboards WB-4 | Complete (`598698c`, pushed) | Excalidraw-bound connectors (start/end bindings, shapes, direction, arrowheads, stroke styling, move-following, safe deletion), hierarchical mind maps with `customData` metadata, root/child/sibling/parent actions, `Tab`/`Enter` shortcuts with editing guards, deterministic auto-layout, and persistence/undo-redo through WB-3 autosave and native Excalidraw history. |
 | 17 – Whiteboards WB-5 | Complete (`0133642`, review fixes `42dcc07`, pushed) | Top-first layer panel with multi-select, rename, drag/drop and stack order, lock, reversible hide/show, safe deletion, native grouping, and collapsible mind-map hierarchy; contextual six-way alignment, distribution, equal spacing, and group/order/lock/hide controls. Rotation-aware bounds; bound text/connectors and soft-hidden data preserved through Excalidraw history and WB-3 autosave. Independent-review fixes preserve hidden layers on reorder, protect locked elements and bound arrows during alignment/distribution, repair bound-label links on show after reload, and rely on Excalidraw's `syncInvalidIndices`. |
-| 18 – Whiteboards WB-6 | Complete (`da5cfad`, pushed) | Compact export dialog with PNG (resolution, background/transparency), SVG (vector), and PDF (A4/Letter/A3, orientation, fit-to-page or overlapping tiles via `jspdf`); frozen scene snapshot, hidden-layer exclusion, locked-element inclusion, selection expansion for bound text/connectors, sanitized filenames, cancellation/error states, and object-URL cleanup. Export is non-mutating; no backend/API/schema changes. Manual browser checklist in `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` not yet executed. |
+| 18 – Whiteboards WB-6 | Complete (`da5cfad`, pushed) | Compact export dialog with PNG (resolution, background/transparency), SVG (vector), and PDF (A4/Letter/A3, orientation, fit-to-page or overlapping tiles via `jspdf`); frozen scene snapshot, hidden-layer exclusion, locked-element inclusion, selection expansion for bound text/connectors, sanitized filenames, cancellation/error states, and object-URL cleanup. Export is non-mutating; no backend/API/schema changes. Manual browser checklist in `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` executed in WB-7. |
+| 19 – Whiteboards WB-7 | Complete locally (uncommitted; verdict `READY WITH LIMITATIONS`) | Full WB-0–WB-6 audit (0 product defects), 4 added regression tests, stale docs corrected, and 111/111 real-browser Chrome 159 checks passed (CRUD, canvas, autosave/conflict, connectors/mind maps, layers/alignment, PNG/SVG/PDF export, cancellation/URL cleanup, security probes, 100–2,000-element performance, error UX). Final report `docs/WHITEBOARD_FINAL_QA_REPORT.md`, release checklist, and known limitations documented. Docker/Testcontainers, Compose stack, cross-browser parity, axe/WCAG, and deployment remain unverified. |
 
 ## Implemented Features
 
@@ -106,9 +107,9 @@ Last updated: 2026-12-28 (see `CURRENT_STATUS.md` for live status)
 
 ### Backend
 
-Executed with `./mvnw.cmd -q test` from `backend/`.
+Executed with `./mvnw.cmd test` from `backend/`.
 
-- **53 tests run, 0 failures, 0 errors, 4 skipped**
+- **54 tests run, 0 failures, 0 errors, 4 skipped**
 - `AuthIntegrationTest`: 5 passed
 - `DatabaseUrlEnvironmentPostProcessorTest`: 7 passed
 - `EnvFileImportTest`: 1 passed
@@ -116,7 +117,7 @@ Executed with `./mvnw.cmd -q test` from `backend/`.
 - `NotesIntegrationTest`: 9 passed
 - `PlaylistCollectionIntegrationTest`: 6 passed
 - `PlaylistIntegrationTest`: 7 passed
-- `WhiteboardIntegrationTest`: 5 passed
+- `WhiteboardIntegrationTest`: 6 passed (WB-7 added `searchEscapesLikeWildcardsAndLongTitlesAreTruncated`)
 - `YouTubeUrlParserTest`: 3 passed
 - `PostgresMigrationTest` (3 tests) and `V7BackfillMigrationTest` (1 test): skipped locally (require Docker)
 
@@ -124,7 +125,7 @@ Executed with `./mvnw.cmd -q test` from `backend/`.
 
 Commands (from `frontend/`): `npm run -s typecheck`, `npm run -s test -- --run`, `npm run -s build` (executed with `npm.cmd` in PowerShell)
 
-- **100 tests passed** across 13 test files
+- **103 tests passed** across 14 test files
 - `auth.test.tsx`: 5 passed
 - `learning.test.tsx`: 6 passed
 - `notes.test.tsx`: 3 passed (JSON autosave, retry, conflict indicator)
@@ -138,9 +139,14 @@ Commands (from `frontend/`): `npm run -s typecheck`, `npm run -s test -- --run`,
 - `whiteboardMindMap.test.tsx`: 5 passed (toolbar hierarchy actions, shortcut guards, connector styling/deletion, autosave + reload, native history)
 - `whiteboardExport.test.ts`: 15 passed (visibility/locked filtering, rotation-aware bounds, selection expansion with bound text/connectors, option validation, filename sanitization, PNG/SVG/PDF generation options, tiling/scale caps, cancellation)
 - `whiteboardExportDialog.test.tsx`: 6 passed (format options, selection availability, empty-scene validation, PNG transparency/scale, in-flight cancellation, errors, PDF options)
+- `whiteboardExportDownload.test.ts`: 3 passed (WB-7: blob URL revocation/anchor cleanup, filename sanitization, `AbortError` on cancellation)
 - TypeScript check and production build succeed (chunk-size warnings only). `vitest.config.ts` sets `testTimeout: 10000` for parallel-suite stability.
 
-The build emitted Vite chunk-size warnings for large existing editor/vendor chunks. Real-browser interactive connector-move, WB-5 drag/drop/large-board behavior, and WB-6 exported file appearance remain unverified; these features use Excalidraw/DOM/exporter mocks in automated tests. WB-6 PDF uses rasterized artwork (text not selectable) and caps render scale on large boards. See `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`.
+### Real-browser QA (WB-7, 2026-12-29)
+
+Google Chrome 159 on Windows via Python Playwright (`executable_path` to installed Chrome; bundled Playwright Chromium absent): **111/111 checks passed**, 0 application page errors — Stage 1 32/32, Stage 2 39/39, Stage 3 28/28, Stage 4 12/12. Covered Dashboard/CRUD, real canvas editing, debounced autosave + reload + 409 conflict/recovery, connectors/mind maps, layers/alignment, real PNG/SVG/PDF downloads and tiling, cancellation/object-URL cleanup (`created=5 revoked=5 pending=[] anchors=0`), 401/404/400/409 security probes, and 100/500/1,000/2,000-element performance (2,000-element capped PDF 6.42 s). Benign third-party `Permissions policy violation: unload is not allowed in this document.` console errors originate in `@excalidraw/excalidraw`; Stage 2 logged 30 expected console errors from intentional probes/aborted PUT. See `docs/WHITEBOARD_FINAL_QA_REPORT.md`.
+
+The build emitted Vite chunk-size warnings for 4 large existing editor/vendor chunks. Remaining unverified: Docker/Testcontainers PostgreSQL migration tests and Compose stack (no Docker daemon), Firefox/Safari/Edge parity, axe/WCAG audit, live YouTube import, and Render deployment. WB-6/WB-7 PDF uses rasterized artwork (text not selectable) and caps render scale on large boards; `npm audit --omit=dev` reports 15 transitive advisories. See `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` and `docs/WHITEBOARD_KNOWN_LIMITATIONS.md`.
 
 ## Verification Checklist
 
@@ -155,8 +161,9 @@ The build emitted Vite chunk-size warnings for large existing editor/vendor chun
 - [x] Whiteboard WB-0/WB-1 + V8 committed and pushed as `8b947cb` (2026-12-24).
 - [x] Whiteboard WB-2 committed and pushed as `743e6e6` (2026-12-25); WB-3 committed as `7a0925d` and `c55e831` (2026-12-26).
 - [x] Whiteboard WB-4 committed and pushed as `598698c`, WB-5 committed and pushed as `0133642`, and WB-5 independent-review fixes committed and pushed as `42dcc07` (2026-12-26/27).
-- [x] Whiteboard WB-6 export committed and pushed as `da5cfad` and locally verified (2026-12-28); manual browser checklist documented in `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`.
+- [x] Whiteboard WB-6 export committed and pushed as `da5cfad` and locally verified (2026-12-28); manual browser checklist documented in `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` and executed in WB-7 (2026-12-29).
+- [x] Whiteboard WB-7 stabilization/final QA completed locally (2026-12-29): verdict `READY WITH LIMITATIONS`; 111/111 real-browser checks, 4 added regression tests, 19-item report, release checklist, and known limitations documented; changes uncommitted pending owner approval.
 - [x] Flyway V1–V8 applied and verified on Layerbase PostgreSQL (`v8`); backend `ddl-auto: validate` and `/actuator/health` `UP` verified (2026-12-24).
-- [ ] Docker Compose build/startup verified (blocked: no Docker daemon).
+- [ ] Docker/Testcontainers PostgreSQL migration tests and Docker Compose build/startup verified (blocked: no Docker daemon).
 - [ ] Live YouTube import verified with a real API key.
 - [ ] Render dashboard settings applied and service redeployed by owner.

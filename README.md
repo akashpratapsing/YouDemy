@@ -37,11 +37,12 @@ The project is a production-oriented monorepo:
 - Playlist notes default into their playlist's collection; standalone notes stay unorganized unless assigned; manual moves and unassigning remain available
 - Removing a playlist or deleting a collection never deletes notes or subcollections
 
-### Whiteboards (WB-0 – WB-6)
+### Whiteboards (WB-0 – WB-7)
 - Independent `/whiteboards` section with no dependency on playlists, videos, notes, or note collections
 - Create, open, rename, duplicate, and delete boards; search, sort, and grid/list views
 - User-owned JSONB canvas documents with optimistic versioning and per-user ownership checks
 - Core canvas editor behind `frontend/src/components/whiteboards/canvasAdapter.ts`: infinite pan/zoom with reset/fit and grid, freehand drawing, element eraser, shapes (rectangle/diamond/ellipse/line/arrow), text and sticky notes, selection/move/resize/delete, contextual styling, and Excalidraw-native undo/redo; autosave/persistence, bound connectors and mind maps, layers/alignment, and PNG/SVG/PDF export (WB-3–WB-6)
+- WB-7 stabilization/QA: `READY WITH LIMITATIONS`; see `docs/WHITEBOARD_FINAL_QA_REPORT.md`, `docs/WHITEBOARD_V1_RELEASE_CHECKLIST.md`, and `docs/WHITEBOARD_KNOWN_LIMITATIONS.md` (PDF export is rasterized artwork, not selectable vector text)
 
 ### UI/UX
 - Responsive premium dashboard with light/dark themes
@@ -307,7 +308,7 @@ cd backend
 - `PostgresMigrationTest` and `V7BackfillMigrationTest` use Testcontainers and automatically skip when Docker is unavailable
 - YouTube API calls are mocked; no quota is consumed by the test suite
 
-Current result: **53 tests run, 0 failures, 0 errors, 4 skipped** (skipped tests require Docker).
+Current result: **54 tests run, 0 failures, 0 errors, 4 skipped** (skipped tests require Docker).
 
 ### Frontend
 
@@ -320,7 +321,7 @@ npm run build
 
 Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, the collections-only notes page and editor (search, create, title autosave, detach, delete), playlist notes, the nested collections explorer, whiteboard dashboard/editor/canvas adapter, and loading/error states.
 
-Current result: **37 tests passed across 8 files**, TypeScript check and production build succeed.
+Current result: **103 tests passed across 14 files**, TypeScript check and production build succeed.
 
 ---
 

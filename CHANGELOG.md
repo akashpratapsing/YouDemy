@@ -2,6 +2,19 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
+## 2026-12-29
+
+### Verified — Whiteboard WB-7 stabilization and final QA (uncommitted pending owner approval; verdict `READY WITH LIMITATIONS`)
+- Audited WB-0–WB-6 against `docs/WHITEBOARD_SPEC.md` (source, tests, dependencies, Git history): **0 verified product defects**; no product-code, API, schema, migration, or dependency changes. WB-5 review fixes in `42dcc07` remain intact.
+- Added 4 regression tests: `backend/src/test/java/com/youdemy/whiteboard/WhiteboardIntegrationTest.java` (`searchEscapesLikeWildcardsAndLongTitlesAreTruncated`: LIKE `%`/`_` escaping and >255-char title → `400 VALIDATION_ERROR` with `fieldErrors.title`) and `frontend/src/__tests__/whiteboardExportDownload.test.ts` (3 tests: blob URL revocation/anchor cleanup, filename sanitization, `throwIfAborted`).
+- Executed real-browser QA in Google Chrome 159 (Windows, Python Playwright with installed Chrome executable): **111/111 checks passed** across 4 stages (Dashboard/CRUD, real canvas editing, debounced autosave + reload + 409 conflict/recovery, connectors/mind maps, layers/alignment, real PNG/SVG/PDF downloads and tiling, cancellation/object-URL cleanup, 401/404/400/409 probes, 100/500/1,000/2,000-element performance, error handling); 0 application page errors. Benign `Permissions policy violation: unload is not allowed in this document.` console errors originate in `@excalidraw/excalidraw`.
+- Sequential final verification: `./mvnw.cmd test` **54 run, 0 failures, 0 errors, 4 Docker-only skips**; `npm run -s typecheck` clean; `npm run -s test -- --run` **103 passed across 14 files**; `npm run -s build` succeeded; `git diff --check` clean.
+- Created `docs/WHITEBOARD_FINAL_QA_REPORT.md` (19-item report), `docs/WHITEBOARD_V1_RELEASE_CHECKLIST.md` (sign-off gates and full manual QA procedure), `docs/WHITEBOARD_KNOWN_LIMITATIONS.md`; updated `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` (status executed; corrected filename `Java- Mind Map - v2.png` and vector `<path>` arrowhead note), `README.md`, `DEPLOYMENT.md` (test counts and WB-7 status), `CURRENT_STATUS.md`, `NEXT_TASK.md`, `PROGRESS.md`.
+- Unverified / limitations: Docker/Testcontainers migration tests and Compose stack not executed (no Docker daemon), Firefox/Safari/Edge parity and axe/WCAG audit not run, no deployment performed, PDF export is rasterized (not selectable vector text), 15 transitive `npm audit --omit=dev` advisories remain.
+
+### Docs — Status alignment (committed in `8b7a746`, pushed)
+- Corrected whiteboard phase status references to mark WB-6 export as committed and pushed.
+
 ## 2026-12-28
 
 ### Added — Whiteboard WB-6 PNG/SVG/PDF export (committed in `da5cfad`, pushed, frontend-only)

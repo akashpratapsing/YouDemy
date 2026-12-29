@@ -2,7 +2,16 @@
 
 ## Current development objective
 
-Implement **WB-7: Stabilization and Release** from `docs/WHITEBOARD_SPEC.md` as the next phase. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 plus review fixes (`0133642`, `42dcc07`), WB-6 export (`da5cfad`), and V8 Layerbase rollout (`v8`) are complete and pushed.
+**WB-7: Stabilization and Final QA is complete locally with verdict `READY WITH LIMITATIONS` (2026-12-29).** No further feature implementation is planned for Whiteboard V1.0. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 plus review fixes (`0133642`, `42dcc07`), WB-6 export (`da5cfad`), docs status fix (`8b7a746`), and V8 Layerbase rollout (`v8`) are complete and pushed. WB-7 adds only regression tests and documentation; these changes are **uncommitted and unpushed pending owner approval**.
+
+## WB-7 completion status (2026-12-29; uncommitted, locally verified)
+
+- **Audit result:** 0 verified product defects in WB-0–WB-6; no product-code, API, schema, migration, or dependency changes. WB-5 review fixes in `42dcc07` remain intact.
+- **Regression coverage added:** `backend/src/test/java/com/youdemy/whiteboard/WhiteboardIntegrationTest.java` (`searchEscapesLikeWildcardsAndLongTitlesAreTruncated`: LIKE `%`/`_` escaping + >255-char title → `400 VALIDATION_ERROR` with `fieldErrors.title`), and `frontend/src/__tests__/whiteboardExportDownload.test.ts` (3 tests: blob URL revocation/anchor cleanup, filename sanitization, `throwIfAborted`).
+- **Documentation corrected/created:** `README.md` (stale test counts, WB-7 label and QA links), `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` (status executed, filename `Java- Mind Map - v2.png`, vector `<path>` arrowheads), `CURRENT_STATUS.md`, `CHANGELOG.md`, `PROGRESS.md`, and new `docs/WHITEBOARD_FINAL_QA_REPORT.md` (19-item final report), `docs/WHITEBOARD_V1_RELEASE_CHECKLIST.md`, `docs/WHITEBOARD_KNOWN_LIMITATIONS.md`.
+- **Sequential verification:** `./mvnw.cmd test` **54 run / 0 failures / 0 errors / 4 skipped** (Docker-only); `npm run -s typecheck` clean; `npm run -s test -- --run` **103 passed / 14 files**; `npm run -s build` succeeded; `git diff --check` clean; `git status --short` / `git diff --stat` show test + docs changes only.
+- **Real-browser QA (Google Chrome 159, Windows, Python Playwright with installed Chrome executable):** **111/111 checks passed** (Stage 1 32/32, Stage 2 39/39, Stage 3 28/28, Stage 4 12/12), 0 application page errors. Covers Dashboard/CRUD, real canvas editing, debounced autosave + reload + 409 conflict/recovery, connectors/mind maps, layers/alignment, PNG/SVG/PDF downloads and options, cancellation/URL cleanup, 401/404/400/409 probes, and 100/500/1,000/2,000-element performance (2,000-element capped PDF 6.42 s). Benign third-party `Permissions policy violation: unload is not allowed in this document.` console errors originate in `@excalidraw/excalidraw`.
+- **Limitations:** Docker/PostgreSQL Testcontainers skipped (no daemon); Compose stack not started; Firefox/Safari/Edge parity, axe/WCAG audit, and Render deployment not executed; PDF is rasterized artwork (not selectable vector text); 15 `npm audit --omit=dev` advisories remain (transitive; no upgrades without approval). See `docs/WHITEBOARD_KNOWN_LIMITATIONS.md` and `docs/WHITEBOARD_FINAL_QA_REPORT.md`.
 
 ## WB-6 implementation status (2026-12-28; committed in `da5cfad`, pushed, locally verified)
 
@@ -12,7 +21,7 @@ Implement **WB-7: Stabilization and Release** from `docs/WHITEBOARD_SPEC.md` as 
 - Hidden/soft-deleted layers are excluded, locked visible elements are included, selection scope expands to bound text and connectors with both endpoints in scope, filenames are sanitized from the board title, and loading/cancel (`AbortSignal`)/error states plus object-URL revocation are implemented. The scene snapshot is frozen at dialog open so exports never mutate elements, order, groups, bindings, history, selection, or autosave.
 - Added `whiteboardExport.test.ts` (15 tests), `whiteboardExportDialog.test.tsx` (6 tests), and a non-mutating toolbar trigger test in `whiteboards.test.tsx`; updated the Excalidraw mock with `getFiles` and export functions. Set `testTimeout: 10000` in `vitest.config.ts` for parallel-suite stability.
 - Verification (2026-12-28): backend `./mvnw.cmd -q test` 53 run / 0 failures / 0 errors / 4 Docker-only skips; frontend `typecheck`, `test -- --run` (**100 tests passed across 13 files**), and `build` succeed; `git diff --check` clean (LF/CRLF warnings only).
-- **Manual browser check still required:** `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`. Real Excalidraw pixel output, downloads, and object-URL cleanup are not verified locally (mocked exporters; no Playwright runner/Chromium binary available).
+- **Manual browser check (completed in WB-7):** `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` was executed locally in Chrome 159 via installed Chrome executable; 32/32 Stage 1 and 28/28 Stage 3 checks passed with real downloads, zero URL leaks, and byte-identical saved `document_data`.
 
 ## WB-5 implementation status (2026-12-27; committed in `0133642`, review fixes committed in `42dcc07`)
 
@@ -58,16 +67,16 @@ Implement **WB-7: Stabilization and Release** from `docs/WHITEBOARD_SPEC.md` as 
 - `docker compose up --build` stack startup — Docker unavailable locally.
 - Live YouTube import/resync with a real `YOUTUBE_API_KEY` — tests mock `YouTubeApiClient`.
 - Render dashboard settings and redeployment (`backend` / `frontend` root dirs and `VITE_API_BASE_URL`) — repository owner action; see `DEPLOYMENT.md`.
-- Interactive WB-4 connector attachment/move behavior in a real browser — unit/integration tests use a stateful Excalidraw mock.
-- WB-6 exported PNG/SVG/PDF appearance, downloads, and object-URL cleanup in a real browser — exporters are mocked in Vitest; see `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`.
+- Firefox/Safari/Edge real-browser parity, automated axe/WCAG accessibility audit, and >2,000-element load testing — not executed locally.
+- Transitive production dependency advisories (`npm audit --omit=dev`: 2 low, 3 moderate, 10 high) — major upgrades require explicit approval.
 
 ## Next decision
 
-WB-6 is committed (`da5cfad`), pushed, and locally verified; WB-5 and its review fixes are likewise committed, pushed, and locally verified. Before release, perform the real-browser checks in `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md`. The next planned phase is **WB-7: Stabilization and Release**; do not implement AI, collaboration, sharing, or comments. No deployment has been performed for WB-6.
+WB-7 stabilization and final QA is complete locally with verdict **`READY WITH LIMITATIONS`**; all 111 real-browser checks passed and 0 product defects were found. Owner decision required: (1) review and approve/commit the uncommitted WB-7 test + documentation changes, (2) run Docker/PostgreSQL Testcontainers and Compose stack verification where Docker is available, and (3) apply Render deployment settings if releasing to production. Do not implement AI, collaboration, sharing, or comments; no deployment or commit/push has been performed for WB-7.
 
 ## Relevant files
 
-- `docs/WHITEBOARD_SPEC.md` — WB-0–WB-7 backlog and requirements; `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` — WB-6 manual browser checklist
+- `docs/WHITEBOARD_SPEC.md` — WB-0–WB-7 backlog and requirements; `docs/WHITEBOARD_EXPORT_MANUAL_CHECK.md` — executed export browser checklist; `docs/WHITEBOARD_FINAL_QA_REPORT.md` — 19-item WB-7 final report; `docs/WHITEBOARD_V1_RELEASE_CHECKLIST.md` — release checklist and full manual QA procedure; `docs/WHITEBOARD_KNOWN_LIMITATIONS.md` — product and verification limitations
 - `backend/src/main/resources/db/migration/V8__whiteboards.sql`, `backend/src/main/java/com/youdemy/whiteboard/`
-- `frontend/src/components/whiteboards/` (`canvasAdapter.ts`, `mindMapService.ts`, `WhiteboardCanvas.tsx`, `WhiteboardMindMapBar.tsx`, `WhiteboardLayersPanel.tsx`, `WhiteboardAlignmentToolbar.tsx`, `WhiteboardToolbar.tsx`, `WhiteboardToolPalette.tsx`, `WhiteboardPropertiesPanel.tsx`, `WhiteboardExportDialog.tsx`, `export/`), `frontend/src/pages/WhiteboardEditorPage.tsx`, `frontend/src/pages/WhiteboardsPage.tsx`, `frontend/src/hooks/useWhiteboardAutosave.ts`, `frontend/src/__tests__/whiteboards.test.tsx`, `frontend/src/__tests__/whiteboardLayers.test.ts`, `frontend/src/__tests__/mindMapService.test.ts`, `frontend/src/__tests__/whiteboardMindMap.test.tsx`, `frontend/src/__tests__/whiteboardExport.test.ts`, `frontend/src/__tests__/whiteboardExportDialog.test.tsx`, `frontend/vitest.config.ts`
+- `frontend/src/components/whiteboards/` (`canvasAdapter.ts`, `mindMapService.ts`, `WhiteboardCanvas.tsx`, `WhiteboardMindMapBar.tsx`, `WhiteboardLayersPanel.tsx`, `WhiteboardAlignmentToolbar.tsx`, `WhiteboardToolbar.tsx`, `WhiteboardToolPalette.tsx`, `WhiteboardPropertiesPanel.tsx`, `WhiteboardExportDialog.tsx`, `export/`), `frontend/src/pages/WhiteboardEditorPage.tsx`, `frontend/src/pages/WhiteboardsPage.tsx`, `frontend/src/hooks/useWhiteboardAutosave.ts`, `frontend/src/__tests__/whiteboards.test.tsx`, `frontend/src/__tests__/whiteboardLayers.test.ts`, `frontend/src/__tests__/mindMapService.test.ts`, `frontend/src/__tests__/whiteboardMindMap.test.tsx`, `frontend/src/__tests__/whiteboardExport.test.ts`, `frontend/src/__tests__/whiteboardExportDialog.test.tsx`, `frontend/src/__tests__/whiteboardExportDownload.test.ts`, `backend/src/test/java/com/youdemy/whiteboard/WhiteboardIntegrationTest.java`, `frontend/vitest.config.ts`
 - `AGENTS.md`, `CURRENT_STATUS.md`, `CHANGELOG.md`, `README.md`, `DEPLOYMENT.md`, `PROGRESS.md`
