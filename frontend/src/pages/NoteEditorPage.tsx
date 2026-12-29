@@ -190,26 +190,24 @@ export function NoteEditorPage() {
   const contentFormat = note.contentFormat ?? (note.content?.trim().startsWith('<') ? 'HTML' : 'JSON');
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 animate-fade-in">
-      <Button variant="ghost" size="sm" asChild>
-        <Link to={backTarget}><ArrowLeft className="mr-2 h-4 w-4" />All notes</Link>
-      </Button>
+    <div className="mx-auto max-w-3xl space-y-5 pb-12 animate-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button variant="ghost" size="sm" asChild>
+          <Link to={backTarget}><ArrowLeft className="mr-2 h-4 w-4" />All notes</Link>
+        </Button>
+        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => void handleDelete()} disabled={isDeleting}>
+          <Trash2 className="mr-1.5 h-4 w-4" />Delete
+        </Button>
+      </div>
 
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <Input
-            className="h-11 max-w-xl text-lg font-semibold"
-            aria-label="Note title"
-            placeholder="Untitled note"
-            value={title}
-            onChange={(event) => handleTitleChange(event.target.value)}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void handleDelete()} disabled={isDeleting}>
-              <Trash2 className="mr-2 h-4 w-4" />Delete
-            </Button>
-          </div>
-        </div>
+      <section className="space-y-3">
+        <Input
+          className="h-auto border-0 bg-transparent px-0 py-1 text-3xl font-bold tracking-tight shadow-none focus-visible:ring-0"
+          aria-label="Note title"
+          placeholder="Untitled note"
+          value={title}
+          onChange={(event) => handleTitleChange(event.target.value)}
+        />
         <SaveStatusIndicator
           status={status}
           lastSaved={lastSaved}

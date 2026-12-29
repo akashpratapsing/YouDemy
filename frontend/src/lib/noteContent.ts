@@ -28,12 +28,13 @@ function plainTextFromJson(node: unknown): string {
   if (!node || typeof node !== 'object') return '';
   const value = node as JsonDocument;
   if (typeof value.text === 'string') return value.text;
+  const attrs = value.attrs as JsonDocument | undefined;
+  const titleText = value.type === 'toggleBlock' && typeof attrs?.title === 'string' ? attrs.title : '';
   const children = value.content;
-  if (!Array.isArray(children)) return '';
-  return children
-    .map(plainTextFromJson)
-    .filter(Boolean)
-    .join(' ');
+  const childText = Array.isArray(children)
+    ? children.map(plainTextFromJson).filter(Boolean).join(' ')
+    : '';
+  return [titleText, childText].filter(Boolean).join(' ');
 }
 
 export function isBlankNoteContent(content: string | null | undefined, format: Note['contentFormat'] | string = 'JSON'): boolean {

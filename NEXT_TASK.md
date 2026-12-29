@@ -2,6 +2,8 @@
 
 ## Current development objective
 
+Review and commit the **Notion-inspired Notes editor upgrade** (uncommitted in working tree; locally verified with **109 frontend tests across 15 files**, `typecheck`, and `build`).
+
 **WB-7: Stabilization and Final QA is complete locally with verdict `READY WITH LIMITATIONS` (2026-12-29).** No further feature implementation is planned for Whiteboard V1.0. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 plus review fixes (`0133642`, `42dcc07`), WB-6 export (`da5cfad`), docs status fix (`8b7a746`), WB-7 stabilization/final QA (`87f7cb0`), and V8 Layerbase rollout (`v8`) are complete and pushed. WB-7 added only regression tests and documentation.
 
 ## WB-7 completion status (2026-12-29; committed in `87f7cb0`, pushed, locally verified)

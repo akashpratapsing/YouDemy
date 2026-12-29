@@ -2,6 +2,14 @@
 
 Chronological record of significant changes. Dates come from Git commit history (`git log --date=short`) or dated records in `DEPLOYMENT.md` / `PROGRESS.md`; no other dates are asserted.
 
+## Unreleased (2026-12-29)
+
+### Added — Notion-inspired Notes editor upgrade (uncommitted, locally verified)
+- Upgraded `frontend/src/components/notes/RichTextEditor.tsx`, `frontend/src/pages/NoteEditorPage.tsx`, `frontend/src/index.css`, and `frontend/src/lib/noteContent.ts` while preserving the existing TipTap JSON / legacy HTML persistence contract and zero backend or database changes.
+- Added selection-floating `EditorBubbleMenu.tsx` (bold, italic, underline, strikethrough, inline code, highlight, text color, link dialog, text alignment), `/` `SlashCommandMenu.tsx` (14 block types with filtering and keyboard navigation, suppressed inside code blocks), `TableControlsBar.tsx`, and `BlockActionsBar.tsx` (move up/down, duplicate, delete, turn-into).
+- Added custom Tiptap `2.10.3`-compatible nodes and extensions: `CalloutExtension` / `CalloutNodeView` (`info`, `warning`, `success`, `important`), `ToggleExtension` / `ToggleNodeView` (collapsible with editable title and nested content), `CustomCodeBlockExtension` / `CodeBlockNodeView` (`lowlight` + `highlight.js` for 10 languages + copy button), `CustomImageExtension` / `ImageNodeView` (width/alignment controls + graceful broken-image fallback), `TaskList` / `TaskItem` (nested), and `Table` / `TableRow` / `TableHeader` / `TableCell`.
+- Added `frontend/src/__tests__/notesEditorUpgrade.test.tsx` (6 tests). Verified locally: `npm run -s typecheck` clean, `npm run -s test -- --run` **109 passed across 15 files**, `npm run -s build` succeeded.
+
 ## 2026-12-29
 
 ### Verified — Whiteboard WB-7 stabilization and final QA (committed in `87f7cb0`, pushed; verdict `READY WITH LIMITATIONS`)
