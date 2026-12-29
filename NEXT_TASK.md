@@ -2,9 +2,9 @@
 
 ## Current development objective
 
-**WB-7: Stabilization and Final QA is complete locally with verdict `READY WITH LIMITATIONS` (2026-12-29).** No further feature implementation is planned for Whiteboard V1.0. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 plus review fixes (`0133642`, `42dcc07`), WB-6 export (`da5cfad`), docs status fix (`8b7a746`), and V8 Layerbase rollout (`v8`) are complete and pushed. WB-7 adds only regression tests and documentation; these changes are **uncommitted and unpushed pending owner approval**.
+**WB-7: Stabilization and Final QA is complete locally with verdict `READY WITH LIMITATIONS` (2026-12-29).** No further feature implementation is planned for Whiteboard V1.0. WB-0/WB-1 (`8b947cb`, docs `19ce861`), WB-2 (`743e6e6`), WB-3 (`7a0925d`, `c55e831`), WB-4 (`598698c`), WB-5 plus review fixes (`0133642`, `42dcc07`), WB-6 export (`da5cfad`), docs status fix (`8b7a746`), WB-7 stabilization/final QA (`87f7cb0`), and V8 Layerbase rollout (`v8`) are complete and pushed. WB-7 added only regression tests and documentation.
 
-## WB-7 completion status (2026-12-29; uncommitted, locally verified)
+## WB-7 completion status (2026-12-29; committed in `87f7cb0`, pushed, locally verified)
 
 - **Audit result:** 0 verified product defects in WB-0–WB-6; no product-code, API, schema, migration, or dependency changes. WB-5 review fixes in `42dcc07` remain intact.
 - **Regression coverage added:** `backend/src/test/java/com/youdemy/whiteboard/WhiteboardIntegrationTest.java` (`searchEscapesLikeWildcardsAndLongTitlesAreTruncated`: LIKE `%`/`_` escaping + >255-char title → `400 VALIDATION_ERROR` with `fieldErrors.title`), and `frontend/src/__tests__/whiteboardExportDownload.test.ts` (3 tests: blob URL revocation/anchor cleanup, filename sanitization, `throwIfAborted`).
@@ -72,7 +72,7 @@
 
 ## Next decision
 
-WB-7 stabilization and final QA is complete locally with verdict **`READY WITH LIMITATIONS`**; all 111 real-browser checks passed and 0 product defects were found. Owner decision required: (1) review and approve/commit the uncommitted WB-7 test + documentation changes, (2) run Docker/PostgreSQL Testcontainers and Compose stack verification where Docker is available, and (3) apply Render deployment settings if releasing to production. Do not implement AI, collaboration, sharing, or comments; no deployment or commit/push has been performed for WB-7.
+WB-7 stabilization and final QA is complete locally with verdict **`READY WITH LIMITATIONS`**; all 111 real-browser checks passed and 0 product defects were found. WB-7 test/documentation changes are committed and pushed in `87f7cb0`. Owner decision required: (1) run Docker/PostgreSQL Testcontainers and Compose stack verification where Docker is available, (2) repeat browser QA in Firefox/Safari/Edge and run an axe/WCAG audit if cross-browser/support claims are needed, and (3) apply Render deployment settings if releasing to production. Do not implement AI, collaboration, sharing, or comments; no deployment has been performed for WB-7.
 
 ## Relevant files
 

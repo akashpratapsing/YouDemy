@@ -1,7 +1,7 @@
 # Whiteboard V1.0 — Release Checklist (WB-7)
 
 **Verdict:** `READY WITH LIMITATIONS` (2026-12-29)
-**Baseline:** `main` at `8b7a746` (WB-0–WB-6 committed and pushed). WB-7 adds test-only regression coverage and documentation; no product code, API, schema, migration, or dependency changes. WB-7 changes are left uncommitted pending owner approval.
+**Baseline:** `main` at `87f7cb0` (WB-0–WB-7 committed and pushed). WB-7 adds test-only regression coverage and documentation; no product code, API, schema, migration, or dependency changes.
 
 ## 1. Pre-release verification (executed sequentially)
 

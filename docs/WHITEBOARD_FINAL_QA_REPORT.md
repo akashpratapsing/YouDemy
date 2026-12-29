@@ -1,7 +1,7 @@
 # Whiteboard V1.0 — Final QA Report (WB-7)
 
 **Date:** 2026-12-29
-**Baseline:** `main` at `8b7a746` (WB-0–WB-6 committed and pushed); WB-7 changes are uncommitted pending owner approval.
+**Baseline:** `main` at `87f7cb0` (WB-0–WB-7 committed and pushed); WB-7 changes are test-only plus documentation.
 **Final verdict:** **`READY WITH LIMITATIONS`**
 
 This report is the 19-item WB-7 stabilization and final QA deliverable. Every pass/fail statement below refers to checks that were actually executed; unverified areas are explicitly listed in item 19 and in `docs/WHITEBOARD_KNOWN_LIMITATIONS.md`.
@@ -112,4 +112,4 @@ Full details in `docs/WHITEBOARD_KNOWN_LIMITATIONS.md` and `docs/WHITEBOARD_V1_R
 - **L1/L2 — PDF is rasterized** (no selectable vector text) with `8192 px` edge / `24M px` total render caps; PNG and SVG remain available.
 - **L10 — 15 `npm audit --omit=dev` advisories** remain (transitive); no dependency upgrades without approval.
 
-**Sign-off:** Whiteboard V1.0 is **`READY WITH LIMITATIONS`** for owner review and controlled rollout after resolving the Docker/Compose verification gate. WB-7 changes are intentionally left uncommitted and unpushed; no deployment was performed.
+**Sign-off:** Whiteboard V1.0 is **`READY WITH LIMITATIONS`** for owner review and controlled rollout after resolving the Docker/Compose verification gate. WB-7 changes are committed and pushed in `87f7cb0`; no deployment was performed.

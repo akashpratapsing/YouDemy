@@ -4,7 +4,7 @@ Chronological record of significant changes. Dates come from Git commit history 
 
 ## 2026-12-29
 
-### Verified — Whiteboard WB-7 stabilization and final QA (uncommitted pending owner approval; verdict `READY WITH LIMITATIONS`)
+### Verified — Whiteboard WB-7 stabilization and final QA (committed in `87f7cb0`, pushed; verdict `READY WITH LIMITATIONS`)
 - Audited WB-0–WB-6 against `docs/WHITEBOARD_SPEC.md` (source, tests, dependencies, Git history): **0 verified product defects**; no product-code, API, schema, migration, or dependency changes. WB-5 review fixes in `42dcc07` remain intact.
 - Added 4 regression tests: `backend/src/test/java/com/youdemy/whiteboard/WhiteboardIntegrationTest.java` (`searchEscapesLikeWildcardsAndLongTitlesAreTruncated`: LIKE `%`/`_` escaping and >255-char title → `400 VALIDATION_ERROR` with `fieldErrors.title`) and `frontend/src/__tests__/whiteboardExportDownload.test.ts` (3 tests: blob URL revocation/anchor cleanup, filename sanitization, `throwIfAborted`).
 - Executed real-browser QA in Google Chrome 159 (Windows, Python Playwright with installed Chrome executable): **111/111 checks passed** across 4 stages (Dashboard/CRUD, real canvas editing, debounced autosave + reload + 409 conflict/recovery, connectors/mind maps, layers/alignment, real PNG/SVG/PDF downloads and tiling, cancellation/object-URL cleanup, 401/404/400/409 probes, 100/500/1,000/2,000-element performance, error handling); 0 application page errors. Benign `Permissions policy violation: unload is not allowed in this document.` console errors originate in `@excalidraw/excalidraw`.
