@@ -1,4 +1,4 @@
-spring:
+﻿spring:
   datasource:
     url: jdbc:h2:mem:youdemy;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
     driver-class-name: org.h2.Driver
@@ -17,6 +17,12 @@ app:
   jwt:
     secret: test-secret-key-for-youdemy-tests-that-is-long-enough-123456
     access-token-minutes: 60
+    refresh-token-days: 30
+    refresh-cookie-name: youdemy_refresh
+    refresh-cookie-secure: false
+    refresh-cookie-same-site: Lax
+    refresh-cookie-path: /api/auth
+    refresh-cookie-domain:
   youtube:
     api-key: test-key
 

@@ -52,7 +52,7 @@ The project is a production-oriented monorepo:
 - Toast feedback, skeleton loading states, empty/error states, and protected routes
 
 ### Security & correctness
-- BCrypt password hashing, JJWT access tokens, stateless Spring Security
+- BCrypt password hashing, short-lived HS384 JWT access tokens, rotating opaque refresh tokens in an HttpOnly cookie, Spring Security with explicit credentialed CORS and origin/custom-header CSRF checks
 - Every playlist, video, note, and progress operation checks ownership
 - Consistent `ApiResponse<T>` envelope and structured error responses
 - Flyway-managed schema with UUID primary keys and uniqueness constraints
@@ -77,22 +77,24 @@ Two independent applications share a JSON contract (`ApiResponse<T>` / `ErrorRes
 
 ```text
 Browser (React SPA)
-  │  Axios + Bearer JWT, TanStack Query cache
+  │  Axios + in-memory Bearer JWT, HttpOnly refresh cookie, TanStack Query cache
   ▼  /api (Vite dev proxy or Nginx reverse proxy)
 Spring Boot REST API
-  ├─ auth/config      stateless JWT security, CORS, DATABASE_URL conversion
+  ├─ auth/config      JWT access tokens, rotating refresh tokens, CORS/CSRF, DATABASE_URL conversion
   ├─ youtube          URL parsing → Data API v3 client → orchestration
   ├─ playlist         shared playlists/videos, per-user library, import lock, resync
   ├─ progress         per-user completion aggregation + dashboard
   ├─ notes            independent notes, versioning, source snapshots, ordering
   ├─ note collections user-owned tree + auto playlist linkage
   └─ whiteboard       independent user-owned JSONB boards with versioned saves
-  │  Hibernate/JPA + Flyway (V1–V8)
+  │  Hibernate/JPA + Flyway (V1–V9)
   ▼
 PostgreSQL (shared playlist metadata; all user data scoped by user_id)
 ```
 
 The caller's identity always comes from the JWT subject via `UserService.currentUserId()`; `PlaylistAccessService` and user-scoped repository queries enforce ownership. Notes and collections use nullable foreign keys with `ON DELETE SET NULL`, so removing a playlist or video preserves note content. Flyway runs before Hibernate validation on startup.
+
+Access tokens are short-lived (15 minutes by default) and kept in memory in the browser; refresh tokens are 256-bit random opaque values whose SHA-256 hashes alone are stored in `refresh_tokens`. Login/register/refresh set a `HttpOnly`, `SameSite=Lax`, `Path=/api/auth` cookie (`Secure` in Docker/production over HTTPS). Refresh rotates the token in a transaction, detects reuse by revoking the whole token family, and requires explicit CORS-allowed `Origin`/`Referer` plus `X-Requested-With: XMLHttpRequest` on cookie-authenticated POSTs. The frontend single-flights 401 refresh/retry and restores a session from the cookie on reload; no token is ever written to `localStorage` or `sessionStorage`.
 
 ---
 
@@ -143,7 +145,7 @@ When you run the backend locally from `backend/`, Spring Boot automatically impo
 docker compose up -d postgres
 ```
 
-Flyway applies `V1`–`V8` automatically on backend startup (see `CURRENT_STATUS.md` for the version currently applied to the configured database). V3 backfills existing video notes as `VIDEO` notes, V4 keeps playlist snapshots, V5 adds playlist ordering, V6 adds the hierarchical note-collection tree, V7 creates one stable root collection per imported playlist and backfills existing playlist notes without rewriting note content, and V8 adds the independent user-owned `whiteboards` table.
+Flyway applies `V1`–`V9` automatically on backend startup (see `CURRENT_STATUS.md` for the version currently applied to the configured database). V3 backfills existing video notes as `VIDEO` notes, V4 keeps playlist snapshots, V5 adds playlist ordering, V6 adds the hierarchical note-collection tree, V7 creates one stable root collection per imported playlist and backfills existing playlist notes without rewriting note content, V8 adds the independent user-owned `whiteboards` table, and V9 adds `refresh_tokens` for rotating refresh sessions.
 
 **No PostgreSQL installed?** Use the file-backed H2 local profile instead. No Docker or database setup is required:
 
@@ -221,8 +223,11 @@ Errors use a matching envelope with `code`, `message`, optional `fieldErrors`, `
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| POST | `/api/auth/register` | Create account, returns JWT |
-| POST | `/api/auth/login` | Sign in, returns JWT |
+| POST | `/api/auth/register` | Create account, returns JWT and sets refresh cookie |
+| POST | `/api/auth/login` | Sign in, returns JWT and sets refresh cookie |
+| POST | `/api/auth/refresh` | Rotate refresh cookie, return a new JWT (401 + clear cookie on invalid/reused/expired token) |
+| POST | `/api/auth/logout` | Revoke the current refresh token and clear cookie |
+| POST | `/api/auth/logout-all` | Revoke all refresh tokens for the current user and clear cookie |
 | GET | `/api/auth/me` | Current user |
 | POST | `/api/playlists/import` | Import a YouTube playlist URL |
 | GET | `/api/user/playlists` | Current user's playlists |
@@ -266,7 +271,7 @@ Errors use a matching envelope with `code`, `message`, optional `fieldErrors`, `
 | POST | `/api/whiteboards/{id}/duplicate` | Duplicate a whiteboard and its canvas document |
 | DELETE | `/api/whiteboards/{id}` | Delete a whiteboard |
 
-Send the JWT as `Authorization: Bearer <token>`.
+Send the short-lived access JWT as `Authorization: Bearer <token>`. Cookie-authenticated auth POSTs (`/api/auth/refresh`, `/api/auth/logout`, `/api/auth/logout-all`) require an allowed `Origin`/`Referer` and `X-Requested-With: XMLHttpRequest`; the SPA sends both automatically.
 
 ---
 
@@ -282,9 +287,15 @@ Environment variables are read by Spring Boot from `application.yml`:
 | `DATABASE_NAME` | `youdemy` | Compose Postgres database name |
 | `JWT_SECRET` | dev placeholder | HS384 signing secret; set a long random value |
 | `SPRING_PROFILES_ACTIVE` | default (PostgreSQL) | Set to `local` to use file-backed H2; no database install needed |
-| `JWT_ACCESS_MINUTES` | `1440` | Token lifetime |
+| `JWT_ACCESS_MINUTES` | `15` | Access JWT lifetime in minutes |
+| `JWT_REFRESH_DAYS` | `30` | Refresh token lifetime in days |
+| `JWT_REFRESH_COOKIE_NAME` | `youdemy_refresh` | HttpOnly refresh cookie name |
+| `JWT_REFRESH_COOKIE_SECURE` | `false` (`true` in `docker` profile) | Send refresh cookie only over HTTPS; enable for deployed HTTPS |
+| `JWT_REFRESH_COOKIE_SAME_SITE` | `Lax` | Refresh cookie `SameSite` attribute |
+| `JWT_REFRESH_COOKIE_PATH` | `/api/auth` | Refresh cookie `Path` |
+| `JWT_REFRESH_COOKIE_DOMAIN` | unset | Optional refresh cookie domain |
 | `YOUTUBE_API_KEY` | empty | YouTube Data API v3 key |
-| `APP_CORS_ALLOWED_ORIGINS` | localhost:5173,localhost:3000 | Comma-separated allowed origins |
+| `APP_CORS_ALLOWED_ORIGINS` | localhost:5173,localhost:3000 | Explicit CORS and refresh-cookie CSRF origin allow-list (never `*`) |
 | `SERVER_PORT` | `8080` | Backend port |
 | `VITE_API_BASE_URL` | `/api` | API base URL baked into the SPA; Vite proxies `/api` in dev and Nginx proxies it in Docker |
 
@@ -307,8 +318,9 @@ cd backend
 - `@Transactional` keeps each test isolated
 - `PostgresMigrationTest` and `V7BackfillMigrationTest` use Testcontainers and automatically skip when Docker is unavailable
 - YouTube API calls are mocked; no quota is consumed by the test suite
+- Auth integration tests cover rotation, reuse detection, hash-only storage, cookie attributes, expiry, CSRF rejection, and logout-all isolation
 
-Current result: **54 tests run, 0 failures, 0 errors, 4 skipped** (skipped tests require Docker).
+Current result: **65 tests run, 0 failures, 0 errors, 4 skipped** (skipped tests require Docker).
 
 ### Frontend
 
@@ -319,9 +331,9 @@ npm run typecheck
 npm run build
 ```
 
-Vitest + React Testing Library cover authentication flows, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, the collections-only notes page and editor (search, create, title autosave, detach, delete), playlist notes, the nested collections explorer, whiteboard dashboard/editor/canvas adapter, and loading/error states.
+Vitest + React Testing Library cover authentication flows (in-memory access token, cookie session restore, logout, legacy token cleanup), Axios 401 single-flight refresh/retry and CSRF/cookie headers, playlist rendering/filtering/import, learning-page resume/navigation/completion, video-note autosave/retry/conflict handling, the collections-only notes page and editor (search, create, title autosave, detach, delete), playlist notes, the nested collections explorer, whiteboard dashboard/editor/canvas adapter, and loading/error states.
 
-Current result: **103 tests passed across 14 files**, TypeScript check and production build succeed.
+Current result: **118 tests passed across 16 files**, TypeScript check and production build succeed.
 
 ---
 
@@ -337,7 +349,7 @@ Current result: **103 tests passed across 14 files**, TypeScript check and produ
 │   ├── pom.xml
 │   └── src/main/
 │       ├── java/com/youdemy/
-│       │   ├── auth/         registration, login, /me
+│       │   ├── auth/         registration, login, refresh rotation, logout, /me
 │       │   ├── config/       security, JWT, CORS
 │       │   ├── common/       envelope, errors, exceptions
 │       │   ├── dashboard/    stats and activity
@@ -359,7 +371,8 @@ Current result: **103 tests passed across 14 files**, TypeScript check and produ
 │               ├── V5__note_ordering.sql
 │               ├── V6__note_collections.sql
 │               ├── V7__auto_playlist_collections.sql
-│               └── V8__whiteboards.sql
+│               ├── V8__whiteboards.sql
+│               └── V9__refresh_tokens.sql
 ├── frontend/
 │   ├── Dockerfile
 │   ├── nginx.conf
@@ -386,7 +399,7 @@ Current result: **103 tests passed across 14 files**, TypeScript check and produ
 
 ## Data model
 
-Flyway migrations `V1`–`V8` create and evolve:
+Flyway migrations `V1`–`V9` create and evolve:
 
 - `users` — credentials and account metadata
 - `playlists` — shared YouTube playlist metadata
@@ -396,6 +409,7 @@ Flyway migrations `V1`–`V8` create and evolve:
 - `notes` — per-user notes with structured JSON or legacy HTML content, a `@Version` column for optimistic locking, optional `video_id` / `source_playlist_id`, `source_type`, title, content format, source snapshot fields, playlist `position`, and an optional `collection_id`
 - `note_collections` — per-user folders with a self-referencing `parent_id`, unique sibling names, a database trigger that rejects cycles, plus an optional per-user `playlist_id` (unique where not null) and `name_customized` flag for automatic playlist collections
 - `whiteboards` — per-user boards with a JSONB `document_data` payload, `thumbnail_url`, `is_favorite`, and `@Version version`; no foreign keys to learning tables
+- `refresh_tokens` — per-user rotating opaque sessions with a unique SHA-256 `token_hash`, `family_id`, `expires_at`, `revoked_at`, `last_used_at`, `replaced_by_id`, `user_agent`, and `ip_address`
 
 Indexes cover user lookups, playlist/video ownership, progress aggregation, note listing by user/update time/source, and collection trees. `video_id` and `source_playlist_id` use `ON DELETE SET NULL`, so deleting a source never deletes a note. Deleting a collection unassigns its own notes and reparents its direct children; notes are never cascade-deleted with a collection.
 
@@ -409,6 +423,7 @@ Indexes cover user lookups, playlist/video ownership, progress aggregation, note
 - **Independent notes:** notes own their lifecycle. `video_id` and `source_playlist_id` are nullable with `ON DELETE SET NULL`; V3 backfilled legacy video notes, and V4 keeps playlist associations/snapshots so video notes and playlist notes can be listed by playlist while remaining independent.
 - **Collections are organizational only:** `notes.collection_id` does not change `source_type`, video/playlist links, snapshots, detach behavior, or playlist-scoped `position`. The Notes page opens directly into the Collections explorer; the former grouped-by-playlist UI was removed (`GET /api/notes/groups` remains on the API).
 - **Automatic playlist collections:** importing/re-importing a playlist creates or reuses one root collection linked to `(user_id, playlist_id)`; resync renames it only while `name_customized = false`, and explicit collection rename sets that flag. Playlist notes default into this collection, standalone notes stay unorganized unless assigned, and removing a playlist leaves its collections, nested folders, and notes intact.
+- **Rotating refresh sessions:** only the SHA-256 hash of a 256-bit random refresh token is stored; rotation is transactional and reuse revokes the whole token family and clears the cookie. Revoked/expired/reused tokens and disabled users cannot renew; debug logs never contain token values.
 - **Ownership first:** access checks run before returning playlist, video, progress, note, or whiteboard data; another user's resources return 404 rather than leaking existence.
 - **Independent whiteboards:** `whiteboards` belongs directly to `users` with no learning-module foreign keys; document payloads are size-limited and shape-checked, `@Version` rejects stale saves with 409, and Excalidraw-specific code stays behind `canvasAdapter.ts`.
 
@@ -423,9 +438,9 @@ See `DEPLOYMENT.md` for the full step-by-step guide. Key settings:
 | Backend | `backend` | `Dockerfile` | Fixes the `/pom.xml` and `/src` not found errors caused by building from the repo root. Health check: `/actuator/health`. |
 | Frontend | `frontend` | `Dockerfile` | Pass `VITE_API_BASE_URL` as a build argument pointing at the deployed backend `/api`. |
 
-Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. On backend start, Flyway applies V1–V8; startup logs should report `now at version v8`.
+Set `DATABASE_URL`, `JWT_SECRET`, `YOUTUBE_API_KEY`, and `APP_CORS_ALLOWED_ORIGINS` in the Render dashboard using `.env.example` as the template. For HTTPS deployments set `JWT_REFRESH_COOKIE_SECURE=true` (the `docker` profile default) and list the exact frontend origin in `APP_CORS_ALLOWED_ORIGINS`. On backend start, Flyway applies V1–V9; startup logs should report `now at version v9`.
 
-Verified on 2026-12-24: migrations V1–V8 are recorded successfully in the Layerbase database (`flyway_schema_history` at `v8`, PostgreSQL 19.0). V7 created 6 root auto collections and associated all 6 existing playlist video notes while preserving the `JAVA` collection; V8 created the `whiteboards` table with 9 columns and JSONB `document_data`. The current backend started cleanly with `ddl-auto: validate` and `/actuator/health` returned `UP`. Docker/Testcontainers is unavailable locally, so the Testcontainers migration tests are skipped.
+Verified on 2026-12-24: migrations V1–V8 are recorded successfully in the Layerbase database (`flyway_schema_history` at `v8`, PostgreSQL 19.0). V7 created 6 root auto collections and associated all 6 existing playlist video notes while preserving the `JAVA` collection; V8 created the `whiteboards` table with 9 columns and JSONB `document_data`. The current backend started cleanly with `ddl-auto: validate` and `/actuator/health` returned `UP`. Docker/Testcontainers is unavailable locally, so the Testcontainers migration tests are skipped. V9 is pending deployment to Layerbase and has not yet been applied there.
 
 ---
 
@@ -435,7 +450,7 @@ Verified on 2026-12-24: migrations V1–V8 are recorded successfully in the Laye
 | --- | --- |
 | `YOUTUBE_API_ERROR` on import | Set a valid `YOUTUBE_API_KEY` and enable YouTube Data API v3 in Google Cloud. |
 | Backend cannot connect to DB | Make sure Postgres is running and `DATABASE_*` values match `.env`, or run the local H2 profile with `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`. |
-| Flyway checksum error | Do not edit applied migrations; add a new migration after `V8__...sql`. |
+| Flyway checksum error | Do not edit applied migrations; add a new migration after `V9__...sql`. |
 | Frontend API 404 on direct route refresh | Nginx `try_files` fallback to `index.html` is configured in `frontend/nginx.conf`. |
 | Docker healthcheck fails | Confirm the backend is listening on 8080 and Postgres/backend containers are healthy via `docker compose ps`. |
 | Testcontainers migration test skipped | Docker daemon is not running; the rest of the suite still runs. |

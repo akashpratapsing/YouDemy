@@ -6,6 +6,10 @@ spring:
     hibernate:
       ddl-auto: validate
 
+app:
+  jwt:
+    refresh-cookie-secure: ${JWT_REFRESH_COOKIE_SECURE:true}
+
 logging:
   level:
     root: INFO

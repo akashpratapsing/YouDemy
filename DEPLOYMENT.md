@@ -22,13 +22,15 @@ Set these environment variables in the dashboard (use `.env.example` as the temp
 | `DATABASE_URL` | JDBC URL or `postgresql://user:password@host:5432/db?sslmode=require`. If credentials are embedded, either omit `DATABASE_USERNAME` / `DATABASE_PASSWORD` or make them match. URL-encode special characters in an embedded password. |
 | `DATABASE_USERNAME` / `DATABASE_PASSWORD` | Only needed when credentials are not embedded in `DATABASE_URL`. |
 | `JWT_SECRET` | Long random value, at least 32 characters. |
+| `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | Optional: access JWT lifetime (default `15` minutes) and opaque refresh token lifetime (default `30` days). |
+| `JWT_REFRESH_COOKIE_SECURE` | Defaults to `true` in the `docker` profile; set `false` only for local HTTP testing. |
 | `YOUTUBE_API_KEY` | Required for importing new playlists. Existing cached playlists still open without it. |
-| `APP_CORS_ALLOWED_ORIGINS` | Comma-separated frontend origin(s), e.g. `https://youdemy-frontend.onrender.com`. |
+| `APP_CORS_ALLOWED_ORIGINS` | Explicit comma-separated frontend origin(s), e.g. `https://youdemy-frontend.onrender.com`. Never `*`: cookie-authenticated refresh/logout also require an allow-listed `Origin`/`Referer`. |
 
-On startup, Flyway applies `V1`–`V8` (existing databases at `v5`/`v6` apply the remaining migrations). V7 backfills one root note collection per playlist in each user's library and associates their existing unorganized playlist notes with it; V8 creates the independent user-owned `whiteboards` table. A successful startup log ends with:
+On startup, Flyway applies `V1`–`V9` (existing databases at `v5`–`v8` apply the remaining migrations). V7 backfills one root note collection per playlist in each user's library and associates their existing unorganized playlist notes with it; V8 creates the independent user-owned `whiteboards` table; V9 creates `refresh_tokens` for rotating refresh sessions. A successful startup log ends with:
 
 ```text
-Successfully applied ... migration ... now at version v8
+Successfully applied ... migration ... now at version v9
 ```
 
 ## 2. Frontend service (Render)
@@ -46,7 +48,7 @@ Successfully applied ... migration ... now at version v8
 ## 3. Deploy order
 
 1. Deploy the backend first.
-2. Wait until `/actuator/health` returns `UP` and the Flyway log reports version `v8`.
+2. Wait until `/actuator/health` returns `UP` and the Flyway log reports version `v9`.
 3. Deploy the frontend with `VITE_API_BASE_URL` pointing to that backend.
 4. Sign in and open `/notes`; existing video notes appear there with their source labels.
 
