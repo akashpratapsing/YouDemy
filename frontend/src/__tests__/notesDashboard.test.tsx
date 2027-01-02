@@ -272,4 +272,30 @@ describe('note editor page', () => {
     expect(await screen.findByText('Notes dashboard')).toBeInTheDocument();
     expect(del).toHaveBeenCalledWith('/notes/note-1');
   });
+
+  it('restores saved editor content when reloading after a 409 conflict', async () => {
+    mockGet();
+    const conflict = Object.assign(new Error('Conflict'), {
+      response: {
+        status: 409,
+        data: { code: 'CONFLICT', message: 'This note was changed elsewhere. Refresh and try again.' },
+      },
+    });
+    vi.spyOn(api, 'put').mockRejectedValue(conflict);
+
+    renderRoute(<NoteEditorPage />, { route: '/notes/note-1', path: '/notes/:noteId' });
+    const user = userEvent.setup();
+    const prose = await screen.findByLabelText('Note editor');
+    expect(prose).toHaveTextContent('Remember constructors');
+
+    await user.click(prose);
+    await user.keyboard(' Stale local edit');
+    expect(await screen.findByText('Conflict — reload to continue')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(await screen.findByText('Notes ready')).toBeInTheDocument();
+    expect(screen.getByLabelText('Note editor')).toHaveTextContent('Remember constructors');
+    expect(screen.getByLabelText('Note editor')).not.toHaveTextContent('Stale local edit');
+  });
 });

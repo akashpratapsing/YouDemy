@@ -1,3 +1,4 @@
+import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,11 @@ interface TopBlockInfo {
   pos: number;
   nodeSize: number;
   typeName: string;
+}
+
+function selectNear(tr: Transaction, pos: number): Transaction {
+  const clamped = Math.max(0, Math.min(pos, tr.doc.content.size));
+  return tr.setSelection(TextSelection.near(tr.doc.resolve(clamped)));
 }
 
 function getActiveTopBlock(editor: Editor): TopBlockInfo | null {
@@ -43,10 +49,13 @@ export function BlockActionsBar({ editor }: { editor: Editor }) {
       const targetPos = active.pos - targetNode.nodeSize;
       tr.delete(active.pos, active.pos + active.nodeSize);
       tr.insert(targetPos, movingNode);
+      selectNear(tr, targetPos + 1);
     } else {
+      const movedPos = active.pos + targetNode.nodeSize;
       const afterTarget = active.pos + active.nodeSize + targetNode.nodeSize;
       tr.insert(afterTarget, movingNode);
       tr.delete(active.pos, active.pos + active.nodeSize);
+      selectNear(tr, movedPos + 1);
     }
     editor.view.dispatch(tr.scrollIntoView());
     editor.commands.focus();
@@ -55,7 +64,9 @@ export function BlockActionsBar({ editor }: { editor: Editor }) {
   const duplicateBlock = () => {
     const { doc, tr } = editor.state;
     const node = doc.child(active.index);
-    tr.insert(active.pos + active.nodeSize, node.copy(node.content));
+    const insertPos = active.pos + active.nodeSize;
+    tr.insert(insertPos, node.copy(node.content));
+    selectNear(tr, insertPos + 1);
     editor.view.dispatch(tr.scrollIntoView());
     editor.commands.focus();
   };
@@ -63,6 +74,7 @@ export function BlockActionsBar({ editor }: { editor: Editor }) {
   const deleteBlock = () => {
     const { tr } = editor.state;
     tr.delete(active.pos, active.pos + active.nodeSize);
+    selectNear(tr, active.pos);
     editor.view.dispatch(tr.scrollIntoView());
     editor.commands.focus();
   };

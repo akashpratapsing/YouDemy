@@ -46,9 +46,15 @@ export function EditorBubbleMenu({
       if (!shouldShow) return;
       try {
         const coords = editor.view.coordsAtPos(selection.from);
+        const mainToolbar = document.querySelector('[aria-label="Editor toolbar"]');
+        const minTop = mainToolbar ? mainToolbar.getBoundingClientRect().bottom + 8 : 12;
+        const aboveTop = coords.top - 48;
+        const top = aboveTop >= minTop
+          ? aboveTop
+          : Math.min(window.innerHeight - 80, coords.bottom + 8);
         setPosition({
-          top: Math.max(12, coords.top - 48),
-          left: Math.min(window.innerWidth - 360, Math.max(16, coords.left)),
+          top: Math.max(12, top),
+          left: Math.min(window.innerWidth - 480, Math.max(16, coords.left)),
         });
       } catch {
         // jsdom does not compute real layout rects.

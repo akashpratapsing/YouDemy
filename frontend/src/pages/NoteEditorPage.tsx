@@ -39,6 +39,7 @@ export function NoteEditorPage() {
   const [title, setTitle] = useState('');
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
 
   const titleRef = useRef('');
   const contentRef = useRef('');
@@ -129,7 +130,14 @@ export function NoteEditorPage() {
     if (timerRef.current) clearTimeout(timerRef.current);
     dirtyRef.current = false;
     sequenceRef.current += 1;
-    await refetch();
+    const result = await refetch();
+    const fresh = result.data ?? note;
+    titleRef.current = fresh?.title ?? '';
+    contentRef.current = fresh?.content ?? '';
+    versionRef.current = fresh?.version ?? 0;
+    appliedVersionRef.current = fresh?.version ?? -1;
+    setTitle(fresh?.title ?? '');
+    setReloadCount((count) => count + 1);
     setStatus('idle');
   };
 
@@ -253,7 +261,7 @@ export function NoteEditorPage() {
       </Card>
 
       <RichTextEditor
-        key={`${note.id ?? noteId}:${note.version}`}
+        key={`${note.id ?? noteId}-${reloadCount}`}
         initialContent={note.content ?? ''}
         contentFormat={contentFormat}
         placeholder="Start writing…"

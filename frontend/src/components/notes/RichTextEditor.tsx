@@ -80,8 +80,14 @@ export function RichTextEditor({
   /** Receives structured TipTap JSON as a string. */
   onChange: (content: string) => void;
 }) {
+  const initialInput = useMemo(
+    () => noteContentToEditorInput(initialContent, contentFormat),
+    [initialContent, contentFormat],
+  );
   const onChangeRef = useRef(onChange);
-  const lastAppliedRef = useRef<string | null>(null);
+  const lastAppliedRef = useRef<string | null>(
+    typeof initialInput === 'string' ? initialInput : JSON.stringify(initialInput),
+  );
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
 
   const [slashMatch, setSlashMatch] = useState<SlashMatch | null>(null);
@@ -146,7 +152,7 @@ export function RichTextEditor({
       ToggleExtension,
       CustomImageExtension,
     ],
-    content: noteContentToEditorInput(initialContent, contentFormat),
+    content: initialInput,
     editorProps: {
       attributes: { 'aria-label': ariaLabel },
       handleKeyDown: (view, event) => {
@@ -195,7 +201,9 @@ export function RichTextEditor({
       },
     },
     onUpdate: ({ editor: instance }) => {
-      onChangeRef.current(serializeNoteContent(instance.getJSON()));
+      const serialized = serializeNoteContent(instance.getJSON());
+      lastAppliedRef.current = serialized;
+      onChangeRef.current(serialized);
       const nextMatch = detectSlashMatch(instance);
       setSlashMatch(nextMatch);
       setSlashIndex(0);
@@ -221,12 +229,11 @@ export function RichTextEditor({
 
   useEffect(() => {
     if (!editor) return;
-    const next = noteContentToEditorInput(initialContent, contentFormat);
-    const serialized = typeof next === 'string' ? next : JSON.stringify(next);
+    const serialized = typeof initialInput === 'string' ? initialInput : JSON.stringify(initialInput);
     if (serialized === lastAppliedRef.current) return;
-    editor.commands.setContent(next, false);
+    editor.commands.setContent(initialInput, false);
     lastAppliedRef.current = serialized;
-  }, [editor, initialContent, contentFormat]);
+  }, [editor, initialInput]);
 
   const executeSlashCommand = (item: SlashCommandItem) => {
     if (!editor || !slashMatch) return;
@@ -265,7 +272,11 @@ export function RichTextEditor({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/25 px-2 py-1.5">
+      <div
+        role="toolbar"
+        aria-label="Editor toolbar"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/25 px-2 py-1.5"
+      >
         <div className="flex flex-wrap items-center gap-0.5">
           <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => editor?.chain().focus().undo().run()} aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!editor?.can().undo()}>
             <Undo2 className="h-3.5 w-3.5" />

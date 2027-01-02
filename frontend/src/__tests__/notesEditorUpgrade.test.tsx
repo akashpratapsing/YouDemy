@@ -196,4 +196,29 @@ describe('Notion-inspired Notes editor upgrade', () => {
     expect(isBlankNoteContent(toggleOnlyDoc, 'JSON')).toBe(false);
     expect(noteContentToEditorInput(toggleOnlyDoc, 'JSON')).toEqual(JSON.parse(toggleOnlyDoc));
   });
+
+  it('keeps selection on the moved block so move-down remains available', async () => {
+    const onChange = vi.fn();
+    const { container } = renderApp(
+      <RichTextEditor initialContent="" contentFormat="JSON" onChange={onChange} />,
+    );
+    const user = userEvent.setup();
+    const prose = container.querySelector('.ProseMirror') as HTMLElement;
+    await user.click(prose);
+    await user.keyboard('Block A{Enter}Block B');
+
+    expect(Array.from(container.querySelectorAll('.ProseMirror > p')).map((p) => p.textContent)).toEqual([
+      'Block A', 'Block B',
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Move block up' }));
+    expect(Array.from(container.querySelectorAll('.ProseMirror > p')).map((p) => p.textContent)).toEqual([
+      'Block B', 'Block A',
+    ]);
+    expect(screen.getByRole('button', { name: 'Move block down' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Move block down' }));
+    expect(Array.from(container.querySelectorAll('.ProseMirror > p')).map((p) => p.textContent)).toEqual([
+      'Block A', 'Block B',
+    ]);
+  });
 });

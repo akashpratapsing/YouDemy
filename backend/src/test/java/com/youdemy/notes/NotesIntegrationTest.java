@@ -150,6 +150,42 @@ class NotesIntegrationTest {
     }
 
     @Test
+    void duplicateVideoNoteCreationReturnsConflict() throws Exception {
+        String alice = register("alice-duplicate-video-note@example.com");
+        String playlistId = importPlaylist(alice).path("playlist").path("id").asText();
+        String videoId = getJson(get("/api/playlists/{id}/videos", playlistId)
+                .header("Authorization", bearer(alice)))
+                .path("data").path("content").get(0).path("id").asText();
+
+        String first = request(post("/api/notes")
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "title", "First video note", "content", DOC,
+                        "sourceType", "VIDEO", "videoId", videoId))), 201)
+                .path("data").path("id").asText();
+
+        JsonNode conflict = request(post("/api/notes")
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "title", "Duplicate video note", "content", DOC,
+                        "sourceType", "VIDEO", "videoId", videoId))), 409);
+        assertThat(conflict.path("code").asText()).isEqualTo("CONFLICT");
+        assertThat(conflict.path("message").asText()).isEqualTo("A note for this video already exists.");
+
+        assertThat(request(get("/api/notes").header("Authorization", bearer(alice)), 200)
+                .path("data").path("totalElements").asLong()).isEqualTo(1);
+        JsonNode stale = request(put("/api/notes/{id}", first)
+                .header("Authorization", bearer(alice))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("content", EDITED_DOC, "version", -1))), 409);
+        assertThat(stale.path("message").asText()).isEqualTo("This note was changed elsewhere. Refresh and try again.");
+        assertThat(request(get("/api/notes/{id}", first).header("Authorization", bearer(alice)), 200)
+                .path("data").path("content").asText()).isEqualTo(DOC);
+    }
+
+    @Test
     void playlistAndVideoNotesAppearInPlaylistAndGlobalDashboards() throws Exception {
         String alice = register("alice-playlist-notes@example.com");
         String playlistId = importPlaylist(alice).path("playlist").path("id").asText();
